@@ -1,0 +1,55 @@
+# Modèle de données initial (proposition S00, à finaliser en S01)
+
+Postgres (Supabase). Toutes les tables : `id uuid`, `created_at`, `updated_at`, `created_by`. RLS activée partout ; seuls les membres de `app_users` accèdent aux données.
+
+## Référentiels administrables (modifiables depuis l'interface)
+- `categories` (id, segment `repairer|fleet`, libellé, parent_id, actif, fusionnée_dans_id, règles de classification jsonb : NAF, codes métier, mots-clés)
+- `commercial_statuses` (id, segment, libellé, ordre, est_final, arrête_campagnes bool)
+- `sectors` → fusionné dans `categories` (segment `fleet`)
+- `geo_zones` (id, type `commune|cp|departement|region|rayon|france`, code, libellé, géométrie/centre+rayon)
+- `scoring_rules` (id, segment, critère, condition jsonb, points, actif)
+- `settings` (clé/valeur : budget mensuel = 0, plafond e-mails/jour, niveau d'automatisation = 1, mode simulation = true, fréquence synchro)
+
+## Cœur CRM
+- `companies` (entreprise juridique) : siren unique, raison_sociale, nom_complet, nature_juridique, naf, naf_2025, tranche_effectif, categorie_entreprise, date_creation, etat_administratif, nb_etablissements, est_reseau, **opposition_prospection** bool, segment, statut_commercial_id, priorité, owner_id, score, score_détail jsonb, archived_at
+- `establishments` : company_id, siret unique, nom_commercial, enseigne, adresse, cp, commune_insee, ville, departement, region, lat, lon, etat_administratif, diffusible bool, est_siege, téléphone, email, site_web, horaires, marques jsonb, prestations jsonb
+- `establishment_categories` (establishment_id, category_id, confiance `verifie|declare|deduit`, source)
+- `contacts` : company_id, establishment_id?, nom, fonction, email, téléphone, base_légale, opposition bool, source
+- `fleet_info` (1-1 company) : nb_véhicules, types, fréquence_réparations, besoins, organisation_maintenance, prestataires, responsable_flotte, intérêt, probabilité_flotte (estimée, jamais présentée comme vérifiée)
+
+## Provenance et qualité (règle « ne jamais inventer »)
+- `field_provenance` : entity_type, entity_id, champ, valeur, source (`sirene|osm|site|import|manuel|carally`), url_source, niveau (`verifie|declare|estime|deduit|inconnu`), collecté_le, vérifié_le, **verrou_manuel** bool.
+  La collecte n'écrase jamais un champ verrouillé ; elle crée une proposition à valider.
+
+## Historique commercial
+- `interactions` : company_id, contact_id?, type (email_envoyé, email_reçu, appel, rencontre, rdv, sms_manuel, document, invitation, note, objection, relance_prévue, inscription_détectée, activation_détectée), date, auteur_id, contenu court, campaign_id?
+- `status_history` : company_id, ancien, nouveau, auteur_id, date
+- `tasks` : company_id, type, échéance, assigné_à, faite_le
+- `tags`, `company_tags`, `saved_views` (filtres jsonb)
+
+## Collecte
+- `collection_jobs` : zone(s), catégories, sources, état (`brouillon|en_attente|en_cours|en_pause|annulée|terminée|erreur`), progression, curseur de reprise, compteurs, quotas consommés
+- `collection_results` (aperçu avant import, purgé après import ou 30 jours)
+- `source_cache` : clé de requête hachée, réponse réduite (champs utiles), expire_le (30 j)
+- `api_usage` : source, jour, nb_appels, quota
+- `job_logs` : niveau, message (purge 90 j)
+
+## Campagnes
+- `email_templates`, `campaigns` (niveau d'automatisation, plafond/jour, état, séquence jsonb J0/J7/J15)
+- `campaign_recipients` : état (`brouillon|à_valider|validé|envoyé|répondu|arrêté`), raison_arrêt
+- `email_messages` : gmail_message_id, thread_id, direction, date, état (simulation|réel)
+- **`suppression_list`** : email/domaine/siren, motif (désinscription, opposition, invalide, demande de suppression), date — jamais purgée automatiquement
+
+## Invitations et CarAlly
+- `invite_links` : code unique, company_id?, campaign_id?, canal, support, apporteur, créé_par
+- `invite_clicks` : code, date (sans IP stockée, sans empreinte)
+- `carally_accounts` (miroir minimal) : carally_id, type, siret, nom, date_inscription, état, complétion, métier, dernière_activité, nb_demandes, nb_devis, nb_devis_acceptés, nb_interventions, synced_at
+- `carally_matches` : carally_account_id, company_id, méthode (`siret|manuel`), confiance, validé_par
+- `sync_runs` : début, fin, curseur, lignes lues, erreurs, état
+
+## Sécurité et conformité
+- `audit_log` : actions sensibles (exports, envois, suppressions, changements de paramètres)
+- `expenses` : date, service, montant, validé_par (vide en V1)
+
+## Taille estimée
+~2,5 Ko par fiche (entreprise + établissement + provenance + index), ~2 Ko d'historique moyen. Voir PROJECT §5.
