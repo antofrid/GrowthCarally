@@ -1,0 +1,44 @@
+name: Collecte
+# Collecte SIRENE + OpenStreetMap limitée aux Yvelines (78). Aucune donnée prospect dans Git.
+# - push sur une branche claude/** : essai à blanc (aucune écriture, secrets non transmis), compteurs en annotations.
+# - schedule : traite la tâche « en attente » créée depuis l'écran Collecte (sinon ne fait rien).
+# - workflow_dispatch : lancement manuel depuis l'onglet Actions.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "write = aperçu écrit dans Supabase ; dry = essai sans écriture"
+        type: choice
+        options: [write, dry]
+        default: write
+      sources:
+        description: "Sources"
+        type: choice
+        options: ["sirene,osm", "sirene", "osm"]
+        default: "sirene,osm"
+  schedule:
+    - cron: "0 6,12 * * *"   # 7 h et 13 h (heure de Paris en hiver)
+  push:
+    branches: ["claude/**"]
+    paths: ["collector/**", ".github/workflows/collecte.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: collecte
+  cancel-in-progress: false
+jobs:
+  collecte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Collecte
+        run: node collector/run.ts
+        env:
+          COLLECT_MODE: ${{ github.event_name == 'push' && 'dry' || github.event_name == 'schedule' && 'write' || inputs.mode }}
+          COLLECT_SOURCES: ${{ inputs.sources || 'sirene,osm' }}
+          SUPABASE_URL: ${{ github.event_name != 'push' && secrets.SUPABASE_URL || '' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ github.event_name != 'push' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
