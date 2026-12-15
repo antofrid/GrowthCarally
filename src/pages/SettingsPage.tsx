@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { isDemo, useApp } from '../data/context';
 import type { Category, CommercialStatus, Segment, Settings } from '../data/types';
+import { ScoringRulesEditor } from '../components/ScoringRulesEditor';
+import { rulesFor, type ScoreRule } from '../lib/scoring';
 import { useAsync } from '../lib/useAsync';
 import { SEGMENT_LABELS } from './ProspectsPage';
 
@@ -43,6 +45,11 @@ export function SettingsPage() {
               <input type="checkbox" checked={it.stops_campaigns} onChange={() => void run(() => store.saveStatus({ ...it, stops_campaigns: !it.stops_campaigns }))} /> arrête les campagnes
             </label>
           )} />
+        <ScoringRulesEditor key={`${segment}-${JSON.stringify(settings.scoring_rules?.[segment] ?? null)}`}
+          segment={segment} categories={categories} disabled={!isAdmin}
+          rules={rulesFor(settings.scoring_rules, segment, categories)} isDefault={!settings.scoring_rules?.[segment]}
+          onSave={(rules: ScoreRule[] | null) => { setErr(null); return store.saveSetting('scoring_rules', { ...settings.scoring_rules, [segment]: rules ?? undefined })
+            .then(() => data.reload()).catch((e: Error) => { setErr(e.message); throw e; }); }} />
         <div className="card">
           <h2>Garde-fous</h2>
           {!isAdmin && <p className="muted small">Lecture seule : seul un administrateur peut modifier ces valeurs.</p>}

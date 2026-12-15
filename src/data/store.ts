@@ -1,7 +1,7 @@
 import type {
   AppUser, Category, CommercialStatus, CompanyDetail, Contact, EditableCompanyField,
   EditableEstablishmentField, FleetInfo, Interaction, NewCompany, ProspectFilters, ProspectRow,
-  Segment, Settings, Task, CollectionJob, CollectionResult, ResultFilters, ImportSummary, FieldProposal, NewResult,
+  Segment, Settings, SavedView, ViewState, BulkPatch, Task, CollectionJob, CollectionResult, ResultFilters, ImportSummary, FieldProposal, NewResult,
 } from './types';
 
 /** Interface commune au mode démo (navigateur) et au mode Supabase. */
@@ -29,6 +29,13 @@ export interface DataStore {
   addTask(t: Omit<Task, 'id' | 'done_at'>): Promise<void>;
   setTaskDone(taskId: string, done: boolean): Promise<void>;
   saveFleetInfo(f: FleetInfo): Promise<void>;
+  /** Action groupée (statut, suivi, archivage) ; renvoie le nombre de fiches modifiées. */
+  bulkUpdate(companyIds: string[], patch: BulkPatch, onProgress?: (done: number, total: number) => void): Promise<number>;
+
+  // S03 bis — Vues enregistrées (partagées entre les utilisateurs).
+  listViews(segment: Segment): Promise<SavedView[]>;
+  saveView(v: { id?: string; name: string; segment: Segment; filters: ViewState }): Promise<string>;
+  deleteView(id: string): Promise<void>;
 
   // S02 — Collecte : tâches, aperçu avant import, propositions sur champs verrouillés.
   listJobs(): Promise<CollectionJob[]>;

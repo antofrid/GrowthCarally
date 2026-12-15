@@ -1,6 +1,6 @@
 import type { DataStore } from '../data/store';
 import type {
-  CollectionResult, Company, Establishment, ImportSummary, NewResult, PayloadField, Provenance, ResultFilters, Segment, Settings,
+  BulkPatch, CollectionResult, Company, Establishment, ImportSummary, NewResult, PayloadField, Provenance, ResultFilters, Segment, Settings,
 } from '../data/types';
 import { normalize } from '../lib/filters';
 const norm = (s: string | null | undefined) => normalize(s ?? '');
@@ -181,6 +181,39 @@ export class DemoStore implements DataStore {
     if (i >= 0) this.s.fleet[i] = f; else this.s.fleet.push(f);
     this.persist();
   }
+
+  async bulkUpdate(companyIds: string[], patch: BulkPatch, onProgress?: (done: number, total: number) => void) {
+    let n = 0;
+    for (const id of companyIds) {
+      const c = this.s.companies.find((x) => x.id === id);
+      if (!c) continue;
+      if ('status_id' in patch && c.status_id !== patch.status_id) {
+        this.s.statusHistory.push({ id: uid(), company_id: id, old_status_id: c.status_id, new_status_id: patch.status_id ?? null, author_id: this.me(), changed_at: now() });
+        c.status_id = patch.status_id ?? null;
+      }
+      if ('owner_id' in patch) c.owner_id = patch.owner_id ?? null;
+      if ('archived' in patch) c.archived_at = patch.archived ? (c.archived_at ?? now()) : null;
+      c.updated_at = now(); n++;
+    }
+    this.persist(); onProgress?.(n, companyIds.length);
+    return n;
+  }
+
+  // --- S03 bis : vues enregistrées ---
+  async listViews(segment: Segment) {
+    return clone((this.s.views ?? []).filter((v) => v.segment === segment).sort((a, b) => a.name.localeCompare(b.name, 'fr')));
+  }
+  async saveView(v: Parameters<DataStore['saveView']>[0]) {
+    if (!v.name.trim()) throw new Error('Donnez un nom à la vue.');
+    this.s.views ??= [];
+    const ex = v.id && this.s.views.find((x) => x.id === v.id);
+    if (ex) { Object.assign(ex, { name: v.name.trim(), filters: clone(v.filters) }); this.persist(); return ex.id; }
+    const id = uid();
+    this.s.views.push({ id, name: v.name.trim(), segment: v.segment, filters: clone(v.filters), owner_id: this.me(), shared: true });
+    this.persist();
+    return id;
+  }
+  async deleteView(id: string) { this.s.views = (this.s.views ?? []).filter((v) => v.id !== id); this.persist(); }
 
   // --- S02 : collecte (mode démo, même logique que la fonction SQL import_collection_results) ---
   async listJobs() { return clone([...this.s.jobs].sort((a, b) => b.created_at.localeCompare(a.created_at))); }

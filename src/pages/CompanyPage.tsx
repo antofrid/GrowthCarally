@@ -5,6 +5,7 @@ import { EditableField } from '../components/EditableField';
 import { useStore } from '../data/context';
 import type { CompanyDetail, EditableCompanyField, EditableEstablishmentField, InteractionKind } from '../data/types';
 import { findProvenance } from '../lib/provenance';
+import { headcountBand, HEADCOUNT_BAND_LABELS, rulesFor, scoreRow, scoreTier } from '../lib/scoring';
 import { useAsync } from '../lib/useAsync';
 import { SEGMENT_LABELS, telHref } from './ProspectsPage';
 
@@ -23,8 +24,8 @@ export function CompanyPage() {
   const store = useStore();
   const detail = useAsync(() => store.getCompany(id), [store, id]);
   const refs = useAsync(async () => {
-    const [statuses, categories, users] = await Promise.all([store.listStatuses(), store.listCategories(), store.listUsers()]);
-    return { statuses, categories, users };
+    const [statuses, categories, users, settings] = await Promise.all([store.listStatuses(), store.listCategories(), store.listUsers(), store.getSettings()]);
+    return { statuses, categories, users, settings };
   }, [store]);
   const [err, setErr] = useState<string | null>(null);
 
@@ -38,6 +39,11 @@ export function CompanyPage() {
   const segStatuses = refs.data?.statuses.filter((s) => s.segment === c.segment) ?? [];
   const statusLabel = (sid: string | null) => refs.data?.statuses.find((s) => s.id === sid)?.label ?? '—';
   const userName = (uid: string | null) => refs.data?.users.find((u) => u.user_id === uid)?.display_name ?? '—';
+
+  const head = d.establishments.find((e) => e.is_head_office) ?? d.establishments[0] ?? null;
+  const score = refs.data
+    ? scoreRow({ company: c, establishment: head, categoryIds: d.categories.map((x) => x.category_id) }, rulesFor(refs.data.settings.scoring_rules, c.segment, refs.data.categories))
+    : null;
 
   const companyField = (label: string, field: EditableCompanyField) => (
     <EditableField key={field} label={label} value={c[field]} provenance={findProvenance(d.provenance, c.id, field)}
@@ -81,7 +87,17 @@ export function CompanyPage() {
           {companyField('Code NAF', 'naf')}
           {companyField('Forme juridique', 'legal_form')}
           {companyField('Effectif', 'headcount_range')}
+          {c.headcount_range && <div className="muted small">Tranche : {HEADCOUNT_BAND_LABELS[headcountBand(c.headcount_range)]}</div>}
         </div>
+        {score && (
+          <div className="card">
+            <h2>Score <span className={`score score-${scoreTier(score.score)}`}>{score.score}</span></h2>
+            {score.lines.length ? (
+              <ul className="score-lines">{score.lines.map((l) => <li key={l.ruleId}><span>{l.label}</span><strong>{l.points > 0 ? '+' : ''}{l.points}</strong></li>)}</ul>
+            ) : <p className="muted small">Aucune règle vérifiée.</p>}
+            <p className="muted small">Calculé avec les règles actuelles (<Link to="/parametres">Paramètres</Link>) à partir des champs de la fiche et de leur source.</p>
+          </div>
+        )}
         <Establishments d={d} categories={refs.data?.categories ?? []} onSave={(eid, f, v) => run(() => store.editEstablishmentField(eid, f, v))} />
         <Contacts d={d} onAdd={(input) => run(() => store.addContact(input))} />
         {c.segment === 'fleet' && <Fleet d={d} onSave={(f) => run(() => store.saveFleetInfo(f))} />}

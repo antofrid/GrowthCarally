@@ -3,7 +3,7 @@
 import type {
   AppUser, Category, CommercialStatus, Company, Contact, Establishment, EstablishmentCategory,
   FleetInfo, Interaction, Provenance, Segment, Settings, StatusChange, Task,
-  CollectionJob, CollectionResult, FieldProposal, PayloadField,
+  CollectionJob, CollectionResult, FieldProposal, PayloadField, SavedView,
 } from '../data/types';
 
 export interface DemoState {
@@ -23,10 +23,11 @@ export interface DemoState {
   tasks: Task[];
   jobs: CollectionJob[];
   results: CollectionResult[];
+  views?: SavedView[];
   proposals: (FieldProposal & { status: 'a_valider' | 'accepte' | 'refuse' })[];
 }
 
-export const DEMO_VERSION = 3;
+export const DEMO_VERSION = 4;
 export const DEMO_ADMIN_ID = 'demo-user-antonio';
 export const DEMO_MEMBER_ID = 'demo-user-associe';
 
@@ -84,7 +85,7 @@ export function buildSeed(now = new Date()): DemoState {
   const s: DemoState = {
     version: DEMO_VERSION, users, categories, statuses, settings, companies: [], establishments: [],
     establishmentCategories: [], contacts: [], fleet: [], provenance: [], interactions: [], statusHistory: [], tasks: [],
-    jobs: [], results: [], proposals: [],
+    jobs: [], results: [], proposals: [], views: [],
   };
 
   buildDemoCollection(s, now);
@@ -99,7 +100,7 @@ export function buildSeed(now = new Date()): DemoState {
       id: cid, segment, siren: i % 4 === 3 ? null : siren(i + (segment === 'fleet' ? 50 : 0)),
       legal_name: name.toUpperCase(), display_name: name, legal_form: i % 2 ? 'SARL' : 'SAS',
       naf: segment === 'repairer' ? '45.20A' : ['49.41A', '43.22A', '43.21A', '49.32Z', '77.11A'][i % 5],
-      headcount_range: ['1-2', '3-5', '6-9', '10-19'][i % 4], founded_on: `20${(10 + i).toString().slice(-2)}-03-01`,
+      headcount_range: ['01', '02', '03', '11', '21'][i % 5], founded_on: `20${(10 + i).toString().slice(-2)}-03-01`,
       admin_state: 'A', is_network: i % 6 === 4, opposition_prospection: i % 3 === 1,
       status_id: status.id, priority: ((i % 3) + 1) as 1 | 2 | 3, owner_id: i % 2 ? DEMO_MEMBER_ID : DEMO_ADMIN_ID,
       score: null, is_demo: true, archived_at: null, created_at: iso(30 - i), updated_at: iso(i),
