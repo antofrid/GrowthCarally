@@ -1,7 +1,6 @@
 name: Synchro CarAlly
 # Lecture seule de CarAlly (vue growth.growth_export, rôle growth_reader) → miroir dans Growth.
-# - push sur une branche claude/** : essai à blanc (données fictives, aucun secret, aucune connexion).
-# - schedule : toutes les 2 h de 8 h à 20 h (heure de Paris en hiver), ~7 passages/jour.
+# - schedule : 8 h, 13 h, 18 h (heure de Paris en hiver), 3 passages/jour (~90 min Actions/mois).
 # - workflow_dispatch : lancement manuel ; « full » relit tous les comptes (rare).
 # Sans le secret CARALLY_DB_URL, le passage ne fait rien.
 on:
@@ -12,10 +11,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: "0 7-19/2 * * *"
-  push:
-    branches: ["claude/**"]
-    paths: ["collector/carally.ts", ".github/workflows/synchro-carally.yml"]
+    - cron: "0 7,12,17 * * *"   # 8 h, 13 h, 18 h (heure de Paris en hiver) ; D-31
 permissions:
   contents: read
 concurrency:
@@ -33,8 +29,8 @@ jobs:
       - name: Synchro
         run: node collector/carally.ts
         env:
-          SYNC_MODE: ${{ github.event_name == 'push' && 'dry' || 'write' }}
+          SYNC_MODE: write
           SYNC_FULL: ${{ inputs.full && 'true' || 'false' }}
-          CARALLY_DB_URL: ${{ github.event_name != 'push' && secrets.CARALLY_DB_URL || '' }}
-          SUPABASE_URL: ${{ github.event_name != 'push' && secrets.SUPABASE_URL || '' }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ github.event_name != 'push' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
+          CARALLY_DB_URL: ${{ secrets.CARALLY_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

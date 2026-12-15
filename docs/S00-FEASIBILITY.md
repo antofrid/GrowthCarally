@@ -42,8 +42,8 @@ Sites internet, téléphones, e-mails : **non testés** (aucune source gratuite 
 - Anomalies de données : un `nom_commercial` contenant une date (« 12/05/2025 ») ; un siège de holding (NAF 64.20Z) ; enseignes génériques (« LA CARROSSERIE »).
 
 ### Doublons et collisions
-- 2 SIRET distincts d'une même entreprise à la même adresse (Carrosserie CDA, Versailles) → doublon d'établissement.
-- 2 entreprises différentes à la même adresse (14 rue Gustave Eiffel, Rambouillet) → collision d'adresse, pas un doublon.
+- 2 SIRET distincts d'une même entreprise à la même adresse → doublon d'établissement.
+- 2 entreprises différentes à la même adresse → collision d'adresse, pas un doublon.
 - Les recherches par NAF et par mot-clé renvoient les mêmes entreprises (ex. PDR-Team). → Déduplication par SIRET obligatoire à l'import ; par adresse + nom normalisé ensuite.
 
 ### Point juridique majeur : `opposition_diffusion_commerciale`

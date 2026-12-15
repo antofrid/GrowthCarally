@@ -5,7 +5,7 @@
 ### Réalisé
 - **Côté CarAlly (à appliquer par Antonio, choix du 15/12)** : `carally-side/growth_export.sql` crée un schéma `growth` non exposé, la vue `growth.growth_export` (SIRET, département, dates, vérification, suspension, capacités, compteurs ; aucune donnée personnelle) et le rôle `growth_reader` (SELECT sur la vue seulement, lecture seule forcée, 2 connexions, 10 s) avec un mot de passe aléatoire affiché une fois. Aucune table ni donnée CarAlly modifiée. Retour arrière : `carally-side/retour-arriere.sql`. Lecture du dépôt CarAlly limitée aux migrations (V-04).
 - **Base Growth** (migration `20261217000001_s04_carally.sql`) : `carally_accounts` (miroir + rapprochement), `sync_runs`, `apply_carally_sync` (service_role), `decide_carally_match` (membres), `carally_apply_effects`, paramètre `carally_sync` (D-27 à D-29).
-- **Synchro** `collector/carally.ts` + `.github/workflows/synchro-carally.yml` : toutes les 2 h de 8 h à 20 h, incrémentale, disjoncteur, lancement manuel (option passage complet). Essai à blanc sur push `claude/**` (données fictives, aucune connexion). Sans secret `CARALLY_DB_URL` : ne fait rien.
+- **Synchro** `collector/carally.ts` + `.github/workflows/synchro-carally.yml` : 3 fois par jour (8 h, 13 h, 18 h, D-31), incrémentale, disjoncteur, lancement manuel (option passage complet). Sans secret `CARALLY_DB_URL` : ne fait rien.
 - **Écran CarAlly** (menu) : dernière synchro, filtres (rapprochés, à vérifier, sans fiche, actifs), valider / rejeter / lier à une fiche, historique des synchros ; en démo, bouton « Simuler une synchro ». Fiche : badge « Inscrit sur CarAlly le … » ou « rapprochement à vérifier ».
 - Reporté (D-30) : liens d'invitation, QR codes, paramètre `ref` à l'inscription CarAlly.
 
@@ -17,6 +17,7 @@
 - **Non testé** : connexion réelle au pooler CarAlly avec un rôle personnalisé et écriture dans la vraie base Growth (pas d'accès depuis le cloud) : à vérifier au 1er lancement manuel.
 
 ### Problèmes restants
+- **Quota GitHub Actions épuisé jusqu'au 1er janvier** (partagé avec CarAlly) : aucune tâche planifiée ne tourne d'ici là ; consommation réduite (D-31).
 - Suppressions de comptes côté CarAlly non détectées (incrémental) : un passage complet manuel les remet à jour sans les supprimer.
 - Comptes CarAlly de test éventuels : visibles dans l'écran, à rejeter à la main.
 - Le schéma `growth` ajouté à la main n'est pas dans les migrations du dépôt CarAlly : à y reporter plus tard (accord requis), sinon un `supabase db diff` côté CarAlly le signalera comme écart.
