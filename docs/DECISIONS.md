@@ -13,6 +13,11 @@
 - **D-10** Feuille de route réordonnée : synchro CarAlly (S04) avant les campagnes (S05).
 - **D-11** Modèles : Opus pour architecture/sécurité/intégrations, Sonnet pour l'exécution ; pas de crédits payants.
 
+- **D-12 (S01)** Mode démo : sans variables Supabase, l'application tourne avec des données fictives dans le navigateur (localStorage). Permet de tester l'interface avant la création du projet Supabase.
+- **D-13 (S01)** Authentification e-mail + mot de passe Supabase, inscriptions publiques désactivées, liste blanche `app_users` (rôles admin / membre). Un compte authentifié absent de la liste ne voit rien (RLS) et est déconnecté.
+- **D-14 (S01)** Paramètres (budget, plafond, automatisation, simulation) modifiables par l'admin uniquement ; catégories et statuts modifiables par les deux utilisateurs.
+- **D-15 (S01)** Données fictives : noms inventés, SIREN commençant par `000` (inexistants), marqueur `is_demo`. Aucune donnée réelle dans le dépôt.
+
 ## Décisions validées par Antonio (15/12/2026)
 - **V-01 (Q-01)** CarAlly est sur **Vercel Pro** → Growth = nouveau projet dans l'équipe Vercel Pro existante (0 € supplémentaire dans les crédits inclus ; surveiller l'usage). `growth.carally.fr` en sous-domaine. DNS de carally.fr chez **OVHcloud** → ajouter en S01 un enregistrement CNAME `growth` vers `cname.vercel-dns.com` (gratuit).
 - **V-02 (Q-02)** CarAlly est sur **Supabase Free avec 1 seul projet** → le 2e projet Free est disponible. Création dans une organisation Free séparée (si CarAlly passe en Pro un jour, Growth ne coûtera rien).

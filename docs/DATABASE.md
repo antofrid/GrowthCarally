@@ -1,4 +1,13 @@
-# Modèle de données initial (proposition S00, à finaliser en S01)
+# Modèle de données
+
+> **S01 (15/12/2026)** : le périmètre CRM est implémenté dans `supabase/migrations/20261215000001_s01_crm.sql`
+> (noms de colonnes en anglais, ex. `legal_name` = raison sociale, `opposition_prospection`, `manual_lock` = verrou manuel).
+> Tables créées : `app_users`, `categories`, `commercial_statuses`, `settings`, `companies`, `establishments`,
+> `establishment_categories`, `contacts`, `fleet_info`, `field_provenance`, `interactions`, `status_history`, `tasks`,
+> `tags`, `company_tags`, `saved_views`, `audit_log`, `expenses`. Collecte, campagnes, invitations et CarAlly : sessions suivantes.
+> Garanties en base : RLS (membres actifs de `app_users` seulement), paramètres modifiables par l'admin seul,
+> historique des statuts écrit par déclencheur, verrou manuel protégé par déclencheur, `audit_log` en ajout seul.
+
 
 Postgres (Supabase). Toutes les tables : `id uuid`, `created_at`, `updated_at`, `created_by`. RLS activée partout ; seuls les membres de `app_users` accèdent aux données.
 

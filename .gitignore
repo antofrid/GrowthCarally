@@ -13,3 +13,4 @@ backups/
 *.xlsx
 *.dump
 *.sql.gz
+*.tsbuildinfo
