@@ -1,8 +1,7 @@
 name: Vérifications
+# Économie de minutes Actions (D-31) : sur les PR seulement (plus de 2e passage après fusion).
 on:
   pull_request:
-  push:
-    branches: [main]
 permissions:
   contents: read
 jobs:

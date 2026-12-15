@@ -1,9 +1,8 @@
 name: Collecte
 # Collecte SIRENE + OpenStreetMap limitée aux Yvelines (78). Aucune donnée prospect dans Git.
-# - push sur une branche claude/** : essai à blanc de l'enrichissement sites web des réparateurs
-#   (collecte SIRENE + OSM en mémoire, aucune écriture, secrets non transmis), compteurs en annotations.
-# - push sur main modifiant collector/ : enrichissement sites web réel (aperçu seulement, l'import reste manuel).
-# - schedule : traite la tâche « en attente » créée depuis l'écran Collecte (sinon ne fait rien).
+# - schedule (7 h, 1 fois/jour) : traite la tâche « en attente » créée depuis l'écran Collecte (sinon ne fait rien).
+#   Plus aucun lancement sur push (D-31 : quota de minutes Actions partagé avec CarAlly, épuisé le 15/12/2026).
+#   Essai à blanc : Actions → Collecte → Run workflow, mode « dry ».
 # - workflow_dispatch : lancement manuel depuis l'onglet Actions.
 on:
   workflow_dispatch:
@@ -19,10 +18,7 @@ on:
         options: ["sirene,osm", "sirene", "osm", "site"]
         default: "sirene,osm"
   schedule:
-    - cron: "0 6,12 * * *"   # 7 h et 13 h (heure de Paris en hiver)
-  push:
-    branches: ["claude/**", "main"]
-    paths: ["collector/**", "!collector/carally.ts", "!collector/carally.test.ts", ".github/workflows/collecte.yml"]
+    - cron: "0 6 * * *"   # 7 h (heure de Paris en hiver) ; plus de lancement sur push (D-31, quota Actions)
 permissions:
   contents: read
 concurrency:
