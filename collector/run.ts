@@ -8,6 +8,7 @@ import { SIRENE_QUERIES } from './config.ts';
 import { collectSirene } from './sirene.ts';
 import { fetchOverpass, mergeOsm } from './osm.ts';
 import { summarize, type Summary } from './summary.ts';
+import { markSample } from './sample.ts';
 import type { CollectedRecord, Segment, Stats } from './types.ts';
 
 const env = process.env;
@@ -30,9 +31,9 @@ async function pickJob(sb: SupabaseClient): Promise<{ id: string; params: JobPar
   const pending = check<{ id: string; params: JobParams }[]>(await sb.from('collection_jobs')
     .select('id,params').eq('kind', 'collecte').eq('state', 'en_attente').order('created_at').limit(1));
   if (pending[0]) return pending[0];
-  if (EVENT !== 'workflow_dispatch') return null;
+  if (EVENT !== 'workflow_dispatch' && EVENT !== 'push') return null;
   const created = check<{ id: string; params: JobParams }[]>(await sb.from('collection_jobs').insert({
-    kind: 'collecte', label: 'Lancée depuis GitHub', state: 'en_attente',
+    kind: 'collecte', label: EVENT === 'push' ? 'Lancée à la mise en production' : 'Lancée depuis GitHub', state: 'en_attente',
     params: { sources: (env.COLLECT_SOURCES ?? 'sirene,osm').split(','), segments: ['repairer', 'fleet'] },
   }).select('id,params'));
   return created[0] ?? null;
@@ -99,6 +100,14 @@ async function main() {
   if (MODE === 'write') {
     if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw new Error('Secrets SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY absents');
     sb = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    // Juste après une fusion, la migration peut être en cours de déploiement : attendre jusqu'à 5 min.
+    for (let i = 0; ; i++) {
+      const r = await sb.from('collection_jobs').select('id').limit(1);
+      if (!r.error) break;
+      if (i >= 10) throw new Error(`Tables de collecte indisponibles : ${r.error.message}`);
+      console.log(`Tables de collecte pas encore prêtes (${r.error.message}), nouvel essai dans 30 s`);
+      await new Promise((res) => setTimeout(res, 30000));
+    }
     check(await sb.rpc('purge_collection'));   // aussi : activité régulière (évite la pause du projet Free)
   }
   const job = sb ? await pickJob(sb) : { id: null as string | null, params: {} as JobParams };
@@ -107,6 +116,8 @@ async function main() {
 
   try {
     const records = await collect(job.params, stats);
+    const sampled = markSample(records);
+    stats.notes.push(`Échantillon à vérifier : ${sampled} fiches (filtre « Échantillon à vérifier » de l'écran Collecte)`);
     const summary = summarize(records);
     if (sb && job.id) {
       const keys = await existingKeys(sb);
@@ -116,7 +127,7 @@ async function main() {
         return {
           job_id: job.id, match_key: r.matchKey, segment: r.segment, display_name: r.displayName.slice(0, 200), city: r.city,
           sources: r.sources, action: known ? 'mise_a_jour' : 'nouveau', excluded_reason: r.excludedReason,
-          payload: { company: r.company, establishment: r.establishment, categories: r.categories, queries: r.queries, osm_match: r.osmMatch ?? null },
+          payload: { company: r.company, establishment: r.establishment, categories: r.categories, queries: r.queries, osm_match: r.osmMatch ?? null, verify: r.verify ?? null },
         };
       });
       for (let i = 0; i < rows.length; i += 200) {

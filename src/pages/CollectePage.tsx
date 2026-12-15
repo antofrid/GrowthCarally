@@ -120,6 +120,7 @@ function ResultsView({ jobId }: { jobId: string }) {
   const store = useStore();
   const [filters, setFilters] = useState<ResultFilters>({ status: 'a_valider', hideExcluded: false });
   const [search, setSearch] = useState('');
+  const [sampleOnly, setSampleOnly] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(PAGE_ROWS);
   const [busy, setBusy] = useState(false);
@@ -128,8 +129,9 @@ function ResultsView({ jobId }: { jobId: string }) {
   const results = useAsync(() => store.listResults(jobId, filters), [store, jobId, JSON.stringify(filters)]);
   const shown = useMemo(() => {
     const q = normalize(search);
-    return (results.data ?? []).filter((r) => !q || normalize(`${r.display_name} ${r.city ?? ''} ${r.match_key}`).includes(q));
-  }, [results.data, search]);
+    return (results.data ?? []).filter((r) => (!sampleOnly || r.payload.verify)
+      && (!q || normalize(`${r.display_name} ${r.city ?? ''} ${r.match_key}`).includes(q)));
+  }, [results.data, search, sampleOnly]);
 
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selectAll = () => setSelected(new Set(shown.filter((r) => !r.excluded_reason && (r.status === 'a_valider' || r.status === 'erreur')).map((r) => r.id)));
@@ -165,6 +167,7 @@ function ResultsView({ jobId }: { jobId: string }) {
           <option value="repairer">{SEGMENT_LABELS.repairer}</option>
           <option value="fleet">{SEGMENT_LABELS.fleet}</option>
         </select>
+        <label className="check"><input type="checkbox" checked={sampleOnly} onChange={(e) => setSampleOnly(e.target.checked)} /> Échantillon à vérifier</label>
         <label className="check"><input type="checkbox" checked={!!filters.hideExcluded} onChange={(e) => setFilters({ ...filters, hideExcluded: e.target.checked })} /> Masquer les hors cible</label>
       </div>
       <div className="page-head">
@@ -192,6 +195,7 @@ function ResultsView({ jobId }: { jobId: string }) {
                     {cf.opposition_prospection?.v === 'true' && <> <OppositionBadge /></>}
                     {cf.is_network?.v === 'true' && <span className="badge">réseau</span>}
                     {r.excluded_reason && <span className="badge warn" title={r.excluded_reason}>hors cible ?</span>}
+                    {r.payload.verify && <span className="badge verify" title="Échantillon à vérifier">à vérifier : {r.payload.verify}</span>}
                     <div className="muted small">
                       {cf.siren?.v ? `SIREN ${cf.siren.v}` : 'SIREN inconnu'}{cf.naf?.v ? ` · NAF ${cf.naf.v}` : ''}
                       {r.excluded_reason ? ` · ${r.excluded_reason}` : ''}

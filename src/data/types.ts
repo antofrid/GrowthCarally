@@ -210,6 +210,8 @@ export interface CollectedPayload {
   establishment: { osm_ref?: string; fields: Record<string, PayloadField> };
   categories?: { label: string; confidence: 'verifie' | 'declare' | 'deduit'; source: string }[];
   osm_match?: 'siret' | 'nom+proximite' | 'position' | null;
+  /** Raison de l'inclure dans l'échantillon à vérifier (collecte). */
+  verify?: string | null;
 }
 
 export type ResultStatus = 'a_valider' | 'importe' | 'ignore' | 'erreur';

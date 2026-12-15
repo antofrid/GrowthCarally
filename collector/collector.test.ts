@@ -97,3 +97,14 @@ describe('rapprochement OSM', () => {
     expect(nameSimilarity('GARAGE DUPONT', 'GARAGE MARTIN')).toBe(0);
   });
 });
+
+describe('échantillon à vérifier', () => {
+  it('marque des fiches variées, sans doublon', async () => {
+    const { markSample } = await import('./sample.ts');
+    const recs = Array.from({ length: 30 }, (_, i) => mapSireneResult(result({ siren: `000${(100000 + i)}`, matching_etablissements: [
+      { siret: `000${100000 + i}00011`, code_postal: '78000', etat_administratif: 'A' }] }), i % 2 ? Q : { ...Q, segment: 'fleet' as const }, AT)[0]);
+    const n = markSample(recs);
+    expect(n).toBeGreaterThan(0);
+    expect(recs.filter((r) => r.verify).length).toBe(n);
+  });
+});

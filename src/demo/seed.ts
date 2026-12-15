@@ -186,6 +186,7 @@ export function buildDemoCollection(s: DemoState, now = new Date()) {
         establishment: { osm_ref: phone ? `node/90000${i}` : undefined, fields: est },
         categories: [{ label: cat, confidence: 'deduit', source: 'regle:naf' }],
         osm_match: phone ? 'nom+proximite' : null,
+        verify: i === 0 ? 'Rapprochement OSM par nom + proximité' : i === 3 ? 'Exclusion automatique' : null,
       },
     });
   });

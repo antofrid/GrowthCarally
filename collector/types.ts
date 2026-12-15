@@ -36,6 +36,8 @@ export interface CollectedRecord {
   lon: number | null;
   /** Méthode de rapprochement OSM ↔ SIRENE, si rapproché. */
   osmMatch?: 'siret' | 'nom+proximite' | 'position';
+  /** Raison de l'inclure dans l'échantillon à vérifier. */
+  verify?: string;
 }
 
 export interface SireneQuery {
