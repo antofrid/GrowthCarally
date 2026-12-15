@@ -18,6 +18,7 @@ const FIELD_LABELS: Record<string, string> = {
   legal_name: 'Raison sociale', display_name: 'Nom commercial', phone: 'Téléphone', email: 'E-mail', website: 'Site', address: 'Adresse',
   postal_code: 'Code postal', city: 'Ville', trade_name: 'Nom commercial', naf: 'NAF', siren: 'SIREN', headcount_range: 'Effectif',
 };
+const SITE_LABELS: Record<string, string> = { connu: 'déjà connu, lu', siren: 'trouvé (SIREN cité sur le site)', 'nom+cp': 'trouvé par nom + code postal (à vérifier)' };
 const PAGE_ROWS = 300;
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
@@ -29,6 +30,7 @@ export function CollectePage() {
   const [err, setErr] = useState<string | null>(null);
   const [sources, setSources] = useState({ sirene: true, osm: true });
   const [segments, setSegments] = useState({ repairer: true, fleet: true });
+  const [webSegments, setWebSegments] = useState({ repairer: true, fleet: false });
   const current = jobId ?? jobs.data?.find((j) => j.state === 'terminee')?.id ?? null;
 
   async function run(f: () => Promise<string | void>) {
@@ -44,6 +46,16 @@ export function CollectePage() {
       await store.requestCollection({ sources: src, segments: seg });
       await jobs.reload();
       return 'Collecte demandée : elle sera exécutée au prochain passage planifié (7 h ou 13 h), puis l’aperçu apparaîtra ici.';
+    });
+  }
+
+  async function requestWeb() {
+    await run(async () => {
+      const seg = (Object.entries(webSegments).filter(([, v]) => v).map(([k]) => k)) as Segment[];
+      if (!seg.length) throw new Error('Choisissez au moins un type de prospects.');
+      await store.requestCollection({ sources: ['site'], segments: seg });
+      await jobs.reload();
+      return 'Enrichissement demandé : il sera exécuté au prochain passage planifié (7 h ou 13 h, environ 30 min), puis l’aperçu apparaîtra ici.';
     });
   }
 
@@ -74,6 +86,19 @@ export function CollectePage() {
           </div>
           <div className="actions"><button className="primary" onClick={() => void request()}>Demander une collecte</button></div>
         </div>
+        <div className="card stack">
+          <h2>Compléter les coordonnées (sites web)</h2>
+          <p className="muted small">
+            Pour les prospects déjà importés à qui il manque un téléphone, un e-mail ou un site : lecture de leur site s’il est connu,
+            sinon recherche d’un site à leur nom, retenu seulement s’il cite leur SIREN (ou leur nom et code postal, « à vérifier »).
+            Au plus 3 pages par site, robots.txt respecté. Seuls les champs vides sont complétés, après votre validation.
+          </p>
+          <div className="row">
+            <label className="check"><input type="checkbox" checked={webSegments.repairer} onChange={(e) => setWebSegments({ ...webSegments, repairer: e.target.checked })} /> Réparateurs</label>
+            <label className="check"><input type="checkbox" checked={webSegments.fleet} onChange={(e) => setWebSegments({ ...webSegments, fleet: e.target.checked })} /> Professionnels</label>
+          </div>
+          <div className="actions"><button className="primary" onClick={() => void requestWeb()}>Demander l’enrichissement</button></div>
+        </div>
         <CsvImportCard onCreated={async (id, m) => { await jobs.reload(); setJobId(id); setMsg(m); }} />
         <ProposalsCard />
       </div>
@@ -85,14 +110,16 @@ export function CollectePage() {
           <thead><tr><th>Date</th><th>Type</th><th>État</th><th>Fiches</th><th className="hide-sm">Détail</th><th /></tr></thead>
           <tbody>
             {jobs.data?.map((j) => {
-              const c = j.counters as { total?: number; excluded?: number; opposition?: number; pct?: { phone?: string } };
+              const c = j.counters as { total?: number; excluded?: number; opposition?: number; pct?: { phone?: string; email?: string }; site?: { cibles?: number } };
+              const isWeb = (j.params.sources ?? []).includes('site');
               return (
                 <tr key={j.id} className={j.id === current ? 'selected' : ''}>
                   <td data-label="Date">{fmt(j.finished_at ?? j.created_at)}</td>
-                  <td>{j.kind === 'import_csv' ? `Import CSV${j.label ? ` · ${j.label}` : ''}` : `Collecte ${(j.params.sources ?? []).map((s) => SOURCE_LABELS[s as 'sirene'] ?? s).join(' + ')}`}</td>
+                  <td>{j.kind === 'import_csv' ? `Import CSV${j.label ? ` · ${j.label}` : ''}` : isWeb ? 'Enrichissement sites web' : `Collecte ${(j.params.sources ?? []).map((s) => SOURCE_LABELS[s as 'sirene'] ?? s).join(' + ')}`}</td>
                   <td><span className="pill">{STATE_LABELS[j.state]}</span>{j.error && <div className="error small">{j.error}</div>}</td>
                   <td data-label="Fiches">{c.total ?? '—'}</td>
                   <td className="small hide-sm">
+                    {isWeb && c.site && `${c.site.cibles ?? 0} ciblés · téléphone ${c.pct?.phone ?? '–'} · e-mail ${c.pct?.email ?? '–'}`}
                     {c.excluded !== undefined && `${c.excluded} hors cible · ${c.opposition ?? 0} opposition · téléphone ${c.pct?.phone ?? '–'}`}
                   </td>
                   <td>
@@ -110,7 +137,7 @@ export function CollectePage() {
       {current && <ResultsView key={current} jobId={current} />}
 
       <p className="muted small attribution">
-        Sources : API Recherche d’entreprises (INSEE/DINUM, Licence Ouverte 2.0) · © contributeurs OpenStreetMap (ODbL).
+        Sources : API Recherche d’entreprises (INSEE/DINUM, Licence Ouverte 2.0) · © contributeurs OpenStreetMap (ODbL) · sites web des entreprises (coordonnées publiées par elles-mêmes).
       </p>
     </section>
   );
@@ -209,7 +236,7 @@ function ResultsView({ jobId }: { jobId: string }) {
                     {r.excluded_reason && <span className="badge warn" title={r.excluded_reason}>hors cible ?</span>}
                     {r.payload.verify && <span className="badge verify" title="Échantillon à vérifier">à vérifier : {r.payload.verify}</span>}
                     <div className="muted small">
-                      {cf.siren?.v ? `SIREN ${cf.siren.v}` : 'SIREN inconnu'}{cf.naf?.v ? ` · NAF ${cf.naf.v}` : ''}
+                      {cf.siren?.v ? `SIREN ${cf.siren.v}` : ef.siret?.v ? `SIRET ${ef.siret.v}` : 'SIREN inconnu'}{cf.naf?.v ? ` · NAF ${cf.naf.v}` : ''}
                       {r.excluded_reason ? ` · ${r.excluded_reason}` : ''}
                     </div>
                   </td>
@@ -218,9 +245,12 @@ function ResultsView({ jobId }: { jobId: string }) {
                   <td className="small hide-sm">
                     {r.sources.map((s) => SOURCE_LABELS[s] ?? s).join(' + ')}
                     {r.payload.osm_match && <div className="muted">rapprochement : {MATCH_LABELS[r.payload.osm_match]}</div>}
+                    {r.payload.site?.methode && <div className="muted">site {SITE_LABELS[r.payload.site.methode]}</div>}
                   </td>
                   <td className="small" data-label="Contacts">
-                    {[ef.phone?.v && `☎ ${ef.phone.v}`, ef.email?.v && `@ ${ef.email.v}`, ef.website?.v && 'web'].filter(Boolean).join(' · ') || '—'}
+                    {[ef.phone?.v && `☎ ${ef.phone.v}`, ef.email?.v && `@ ${ef.email.v}`].filter(Boolean).join(' · ')}
+                    {(ef.website?.v || r.payload.site?.url) && <> {ef.phone?.v || ef.email?.v ? ' · ' : ''}<a href={r.payload.site?.url ?? ef.website?.v ?? undefined} target="_blank" rel="noopener noreferrer">{ef.website?.v ? 'site (nouveau)' : 'site'} ↗</a></>}
+                    {!ef.phone?.v && !ef.email?.v && !ef.website?.v && !r.payload.site?.url && '—'}
                   </td>
                   <td className="small">
                     <span className="pill">{STATUS_LABELS[r.status]}</span> {r.status === 'a_valider' && (r.action === 'nouveau' ? 'nouvelle' : 'mise à jour')}

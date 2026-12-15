@@ -165,6 +165,8 @@ export interface ProspectFilters {
   categoryId?: string;
   city?: string;
   opposition?: 'all' | 'only' | 'hide';
+  /** Coordonnées : avec téléphone, avec e-mail, sans téléphone ni e-mail. */
+  contact?: 'all' | 'phone' | 'email' | 'none';
   includeArchived?: boolean;
 }
 
@@ -212,6 +214,8 @@ export interface CollectedPayload {
   osm_match?: 'siret' | 'nom+proximite' | 'position' | null;
   /** Raison de l'inclure dans l'échantillon à vérifier (collecte). */
   verify?: string | null;
+  /** Enrichissement sites web : site lu, méthode (connu | siren | nom+cp), pages lues. */
+  site?: { url: string | null; methode: 'connu' | 'siren' | 'nom+cp' | null; pages: string[] } | null;
 }
 
 export type ResultStatus = 'a_valider' | 'importe' | 'ignore' | 'erreur';

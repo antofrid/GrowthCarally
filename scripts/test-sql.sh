@@ -15,3 +15,4 @@ PSQL=(psql -h "$DIR" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q -X)
 for f in supabase/migrations/*.sql; do "${PSQL[@]}" -d growth_test -f "$f"; done
 "${PSQL[@]}" -d growth_test -t -f supabase/tests/rls_test.sql
 "${PSQL[@]}" -d growth_test -t -f supabase/tests/collecte_test.sql
+"${PSQL[@]}" -d growth_test -t -f supabase/tests/site_test.sql

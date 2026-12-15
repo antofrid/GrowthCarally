@@ -12,6 +12,9 @@ export function matchesFilters(row: ProspectRow, f: ProspectFilters): boolean {
   if (f.categoryId && !row.categoryIds.includes(f.categoryId)) return false;
   if (f.opposition === 'only' && !c.opposition_prospection) return false;
   if (f.opposition === 'hide' && c.opposition_prospection) return false;
+  if (f.contact === 'phone' && !e?.phone) return false;
+  if (f.contact === 'email' && !e?.email) return false;
+  if (f.contact === 'none' && (e?.phone || e?.email)) return false;
   if (f.city) {
     const city = normalize(f.city);
     if (!e || !(normalize(e.city ?? '').includes(city) || (e.postal_code ?? '').startsWith(f.city.trim()))) return false;

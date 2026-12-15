@@ -8,6 +8,7 @@ export function EditableField(props: {
   provenance?: Provenance;
   onSave(v: string | null): Promise<void>;
   hidden?: string; // texte affiché si la donnée est masquée par la source
+  href?: string;   // lien (tel:, mailto:, site) quand la valeur est connue
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(props.value ?? '');
@@ -31,7 +32,8 @@ export function EditableField(props: {
         </div>
       ) : (
         <div className="field-value">
-          <span>{props.value ?? <em className="muted">{props.hidden ?? 'Inconnu'}</em>}</span>
+          <span>{props.value === null ? <em className="muted">{props.hidden ?? 'Inconnu'}</em>
+            : props.href ? <a href={props.href} target={props.href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer">{props.value}</a> : props.value}</span>
           {props.value !== null && <ProvenanceTag p={props.provenance} />}
           <button className="link" onClick={() => { setDraft(props.value ?? ''); setEditing(true); }} aria-label={`Corriger ${props.label}`}>Corriger</button>
         </div>

@@ -1,6 +1,6 @@
 // Types de la collecte (scripts Node exécutés dans GitHub Actions).
 export type Segment = 'repairer' | 'fleet';
-export type Src = 'sirene' | 'osm' | 'import';
+export type Src = 'sirene' | 'osm' | 'site' | 'import';
 export type Lvl = 'verifie' | 'declare' | 'estime' | 'deduit' | 'inconnu';
 export type Confidence = 'verifie' | 'declare' | 'deduit';
 
@@ -54,4 +54,6 @@ export interface Stats {
   apiCalls: Record<string, number>;
   queryTotals: Record<string, number>;
   notes: string[];
+  /** Compteurs agrégés libres (enrichissement web). */
+  counts?: Record<string, number>;
 }

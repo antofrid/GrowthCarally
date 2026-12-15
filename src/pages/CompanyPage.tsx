@@ -6,7 +6,7 @@ import { useStore } from '../data/context';
 import type { CompanyDetail, EditableCompanyField, EditableEstablishmentField, InteractionKind } from '../data/types';
 import { findProvenance } from '../lib/provenance';
 import { useAsync } from '../lib/useAsync';
-import { SEGMENT_LABELS } from './ProspectsPage';
+import { SEGMENT_LABELS, telHref } from './ProspectsPage';
 
 const KIND_LABELS: Record<InteractionKind, string> = {
   note: 'Note', appel: 'Appel', rencontre: 'Rencontre', rdv: 'Rendez-vous', email_envoye: 'E-mail envoyé',
@@ -107,8 +107,18 @@ function Establishments({ d, categories, onSave }: { d: CompanyDetail; categorie
       <h2>Établissement{d.establishments.length > 1 ? 's' : ''}</h2>
       {d.establishments.map((e) => {
         const cats = d.categories.filter((x) => x.establishment_id === e.id);
+        const href = (f: EditableEstablishmentField) => {
+          const v = e[f];
+          if (!v) return undefined;
+          if (f === 'phone') return telHref(v);
+          if (f === 'email') return `mailto:${v}`;
+          if (f === 'website') return /^https?:\/\//i.test(v) ? v : `https://${v}`;
+          return undefined;
+        };
+        // Recherche manuelle dans le navigateur de l'utilisateur (aucune collecte automatique sur un moteur de recherche).
+        const searchUrl = `https://www.google.com/search?q=${encodeURIComponent([e.trade_name || d.company.display_name || d.company.legal_name, e.postal_code, e.city].filter(Boolean).join(' '))}`;
         const field = (label: string, f: EditableEstablishmentField) => (
-          <EditableField key={f} label={label} value={e[f]} provenance={findProvenance(d.provenance, e.id, f)} onSave={(v) => onSave(e.id, f, v)}
+          <EditableField key={f} label={label} value={e[f]} href={href(f)} provenance={findProvenance(d.provenance, e.id, f)} onSave={(v) => onSave(e.id, f, v)}
             hidden={!e.diffusible && f === 'address' ? 'Non diffusible (masqué par la source)' : undefined} />
         );
         return (
@@ -117,6 +127,10 @@ function Establishments({ d, categories, onSave }: { d: CompanyDetail; categorie
             <div className="small">Catégorie : {cats.length ? cats.map((x) => <span key={x.category_id}>{categories.find((k) => k.id === x.category_id)?.label} <LevelBadge level={x.confidence} /> </span>) : '—'}</div>
             {field('Adresse', 'address')}{field('Code postal', 'postal_code')}{field('Ville', 'city')}
             {field('Téléphone', 'phone')}{field('E-mail', 'email')}{field('Site web', 'website')}
+            {(!e.phone || !e.email) && (
+              <p className="small"><a href={searchUrl} target="_blank" rel="noopener noreferrer">Rechercher ses coordonnées sur le web ↗</a>
+                <span className="muted"> (puis « Corriger » pour les saisir)</span></p>
+            )}
           </div>
         );
       })}

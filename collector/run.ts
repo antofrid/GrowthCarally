@@ -10,19 +10,25 @@ import { fetchOverpass, mergeOsm } from './osm.ts';
 import { summarize, type Summary } from './summary.ts';
 import { markSample } from './sample.ts';
 import type { CollectedRecord, Segment, Stats } from './types.ts';
+import { siteJob } from './site.ts';
 
 const env = process.env;
 const MODE = env.COLLECT_MODE === 'write' ? 'write' : 'dry';
 const EVENT = env.GITHUB_EVENT_NAME ?? 'local';
 
-interface JobParams { sources?: string[]; segments?: Segment[]; maxPages?: number }
+export interface JobParams { sources?: string[]; segments?: Segment[]; maxPages?: number }
 
-function check<T>(r: { data: T | null; error: { message: string } | null }): T {
+function envSegments(): Segment[] | undefined {
+  const s = (env.COLLECT_SEGMENTS ?? '').split(',').filter((x): x is Segment => x === 'repairer' || x === 'fleet');
+  return s.length ? s : undefined;
+}
+
+export function check<T>(r: { data: T | null; error: { message: string } | null }): T {
   if (r.error) throw new Error(r.error.message);
   return r.data as T;
 }
 
-async function log(sb: SupabaseClient | null, jobId: string | null, level: 'info' | 'avertissement' | 'erreur', message: string) {
+export async function log(sb: SupabaseClient | null, jobId: string | null, level: 'info' | 'avertissement' | 'erreur', message: string) {
   console.log(`[${level}] ${message}`);
   if (sb && jobId) await sb.from('job_logs').insert({ job_id: jobId, level, message: message.slice(0, 500) });
 }
@@ -34,7 +40,7 @@ async function pickJob(sb: SupabaseClient): Promise<{ id: string; params: JobPar
   if (EVENT !== 'workflow_dispatch' && EVENT !== 'push') return null;
   const created = check<{ id: string; params: JobParams }[]>(await sb.from('collection_jobs').insert({
     kind: 'collecte', label: EVENT === 'push' ? 'Lancée à la mise en production' : 'Lancée depuis GitHub', state: 'en_attente',
-    params: { sources: (env.COLLECT_SOURCES ?? 'sirene,osm').split(','), segments: ['repairer', 'fleet'] },
+    params: { sources: (env.COLLECT_SOURCES || 'sirene,osm').split(','), segments: envSegments() ?? ['repairer', 'fleet'] },
   }).select('id,params'));
   return created[0] ?? null;
 }
@@ -50,7 +56,7 @@ async function existingKeys(sb: SupabaseClient) {
   return { sirets, osm };
 }
 
-async function bumpUsage(sb: SupabaseClient, stats: Stats) {
+export async function bumpUsage(sb: SupabaseClient, stats: Stats) {
   const day = new Date().toISOString().slice(0, 10);
   for (const [source, n] of Object.entries(stats.apiCalls)) {
     const cur = check<{ calls: number }[]>(await sb.from('api_usage').select('calls').eq('source', source).eq('day', day));
@@ -110,11 +116,16 @@ async function main() {
     }
     check(await sb.rpc('purge_collection'));   // aussi : activité régulière (évite la pause du projet Free)
   }
-  const job = sb ? await pickJob(sb) : { id: null as string | null, params: {} as JobParams };
+  const job = sb ? await pickJob(sb)
+    : { id: null as string | null, params: { sources: env.COLLECT_SOURCES ? env.COLLECT_SOURCES.split(',') : undefined, segments: envSegments() } as JobParams };
   if (!job) { console.log('Aucune tâche de collecte en attente.'); return; }
   if (sb && job.id) check(await sb.from('collection_jobs').update({ state: 'en_cours', started_at: new Date().toISOString(), error: null }).eq('id', job.id));
 
   try {
+    if (job.params.sources?.includes('site')) {
+      await siteJob(sb, job, stats, started, MODE);
+      return;
+    }
     const records = await collect(job.params, stats);
     const sampled = markSample(records);
     stats.notes.push(`Échantillon à vérifier : ${sampled} fiches (filtre « Échantillon à vérifier » de l'écran Collecte)`);
