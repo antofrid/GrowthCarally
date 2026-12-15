@@ -1,7 +1,7 @@
 import type {
   AppUser, Category, CommercialStatus, CompanyDetail, Contact, EditableCompanyField,
   EditableEstablishmentField, FleetInfo, Interaction, NewCompany, ProspectFilters, ProspectRow,
-  Segment, Settings, Task,
+  Segment, Settings, Task, CollectionJob, CollectionResult, ResultFilters, ImportSummary, FieldProposal, NewResult,
 } from './types';
 
 /** Interface commune au mode démo (navigateur) et au mode Supabase. */
@@ -29,4 +29,17 @@ export interface DataStore {
   addTask(t: Omit<Task, 'id' | 'done_at'>): Promise<void>;
   setTaskDone(taskId: string, done: boolean): Promise<void>;
   saveFleetInfo(f: FleetInfo): Promise<void>;
+
+  // S02 — Collecte : tâches, aperçu avant import, propositions sur champs verrouillés.
+  listJobs(): Promise<CollectionJob[]>;
+  /** Demande une collecte : exécutée par GitHub Actions au prochain passage planifié. */
+  requestCollection(params: { sources: string[]; segments: Segment[] }): Promise<void>;
+  cancelJob(jobId: string): Promise<void>;
+  listResults(jobId: string, f: ResultFilters): Promise<CollectionResult[]>;
+  importResults(ids: string[]): Promise<ImportSummary>;
+  ignoreResults(ids: string[]): Promise<void>;
+  /** Import CSV : crée une tâche terminée et ses lignes d'aperçu ; renvoie l'id de la tâche. */
+  createImportJob(label: string, rows: NewResult[]): Promise<string>;
+  listProposals(): Promise<FieldProposal[]>;
+  decideProposal(id: string, accept: boolean): Promise<void>;
 }

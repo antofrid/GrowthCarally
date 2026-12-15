@@ -20,6 +20,7 @@ export function ProspectsPage() {
   const [opposition, setOpposition] = useState<ProspectFilters['opposition']>('all');
   const [includeArchived, setIncludeArchived] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [limit, setLimit] = useState(500);
 
   const filters: ProspectFilters = { segment, search, statusId: statusId || undefined, categoryId: categoryId || undefined, city, opposition, includeArchived };
   const refs = useAsync(async () => {
@@ -87,7 +88,7 @@ export function ProspectsPage() {
         <table>
           <thead><tr><th>Entreprise</th><th className="hide-sm">Catégorie</th><th>Ville</th><th>Statut</th><th className="hide-sm">Suivi par</th><th className="hide-sm">Coordonnées</th></tr></thead>
           <tbody>
-            {rows.data?.map(({ company: c, establishment: e, categoryIds }) => (
+            {rows.data?.slice(0, limit).map(({ company: c, establishment: e, categoryIds }) => (
               <tr key={c.id} className={c.archived_at ? 'archived' : ''}>
                 <td>
                   <Link to={`/prospects/${c.id}`}>{c.display_name || c.legal_name}</Link>
@@ -105,6 +106,7 @@ export function ProspectsPage() {
           </tbody>
         </table>
       </div>
+      {(rows.data?.length ?? 0) > limit && <button onClick={() => setLimit(limit + 500)}>Afficher 500 de plus</button>}
 
       {creating && refs.data && (
         <NewProspectDialog

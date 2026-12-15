@@ -204,6 +204,12 @@ begin
       limit 1;
   end if;
 
+  -- Entreprise connue, ligne sans SIRET ni OSM : on complète son établissement principal.
+  if v_est is null and v_company is not null and v_siret is null and v_osm is null then
+    select id into v_est from public.establishments where company_id = v_company
+      order by is_head_office desc, created_at limit 1;
+  end if;
+
   -- Fiche créée depuis OSM seul, désormais rapprochée d'une entreprise SIRENE.
   if v_est is not null and v_siren is not null then
     select siren into v_cur_siren from public.companies where id = v_company;

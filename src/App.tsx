@@ -4,8 +4,9 @@ import { LoginPage } from './pages/LoginPage';
 import { ProspectsPage } from './pages/ProspectsPage';
 import { CompanyPage } from './pages/CompanyPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { CollectePage } from './pages/CollectePage';
 
-const SOON = ['Aujourd’hui', 'Collecte', 'Campagnes', 'Carte & tournées', 'Statistiques', 'Bibliothèque'];
+const SOON = ['Aujourd’hui', 'Campagnes', 'Carte & tournées', 'Statistiques', 'Bibliothèque'];
 
 function Layout() {
   const { user, signOut } = useApp();
@@ -14,6 +15,7 @@ function Layout() {
       <nav className="sidebar" aria-label="Navigation principale">
         <div className="brand">CarAlly <span>Growth</span></div>
         <NavLink to="/prospects">Prospects</NavLink>
+        <NavLink to="/collecte">Collecte</NavLink>
         {SOON.map((s) => <span key={s} className="soon" title="Prévu dans une prochaine session">{s}</span>)}
         <NavLink to="/parametres">Paramètres</NavLink>
         <div className="sidebar-foot">
@@ -43,6 +45,7 @@ export function App() {
             <Route index element={<Navigate to="/prospects" replace />} />
             <Route path="prospects" element={<ProspectsPage />} />
             <Route path="prospects/:id" element={<CompanyPage />} />
+            <Route path="collecte" element={<CollectePage />} />
             <Route path="parametres" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/prospects" replace />} />
           </Route>

@@ -18,6 +18,13 @@
 - **D-14 (S01)** Paramètres (budget, plafond, automatisation, simulation) modifiables par l'admin uniquement ; catégories et statuts modifiables par les deux utilisateurs.
 - **D-15 (S01)** Données fictives : noms inventés, SIREN commençant par `000` (inexistants), marqueur `is_demo`. Aucune donnée réelle dans le dépôt.
 
+- **D-16 (S02)** Collecte dans GitHub Actions (`.github/workflows/collecte.yml`, `collector/`), écriture **uniquement dans l'aperçu** (`collection_results`) avec la clé service_role ; l'import dans le CRM est une action humaine (écran Collecte → fonction SQL `import_collection_results`, RLS appliquée). Passages planifiés 7 h et 13 h : ils ne font rien s'il n'y a pas de tâche « en attente » (et maintiennent le projet Supabase actif).
+- **D-17 (S02)** Niveaux : champs SIRENE = « vérifié » (registre officiel) ; OSM et imports CSV = « déclaré » ; catégories, réseau, hors cible = « déduit ». Une valeur nulle n'efface jamais une valeur existante.
+- **D-18 (S02)** Champ verrouillé (correction manuelle) + valeur collectée différente → `field_proposals` (accepter / refuser dans l'écran Collecte). Une valeur refusée n'est plus reproposée.
+- **D-19 (S02)** Rapprochement OSM ↔ SIRENE : tag `ref:FR:SIRET`, sinon < 60 m et noms proches, sinon noms très proches < 200 m, sinon seul établissement SIRENE à < 30 m (affiché « position seule, à vérifier »). Objets OSM non rapprochés = fiches à part (sans SIREN).
+- **D-20 (S02)** Pilote professionnels plafonné à ~200 résultats par code NAF (transport, VTC, livraison, location, BTP et services ≥ 3 salariés, ambulances). Les « hors cible probables » (lavages, holdings, activité hors auto trouvée par mot-clé) restent dans l'aperçu mais ne sont pas sélectionnés par défaut.
+- **D-21 (S02)** Import CSV (Excel : enregistrer en CSV) dans le même aperçu ; sans SIRET/SIREN, dédoublonnage par nom + code postal. Pas de dépendance Excel.
+
 ## Décisions validées par Antonio (15/12/2026)
 - **V-01 (Q-01)** CarAlly est sur **Vercel Pro** → Growth = nouveau projet dans l'équipe Vercel Pro existante (0 € supplémentaire dans les crédits inclus ; surveiller l'usage). `growth.carally.fr` en sous-domaine. DNS de carally.fr chez **OVHcloud** → ajouter en S01 un enregistrement CNAME `growth` vers `cname.vercel-dns.com` (gratuit).
 - **V-02 (Q-02)** CarAlly est sur **Supabase Free avec 1 seul projet** → le 2e projet Free est disponible. Création dans une organisation Free séparée (si CarAlly passe en Pro un jour, Growth ne coûtera rien).

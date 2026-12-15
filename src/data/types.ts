@@ -71,6 +71,7 @@ export interface Establishment {
   phone: string | null;
   email: string | null;
   website: string | null;
+  osm_ref?: string | null;
 }
 
 export interface EstablishmentCategory {
@@ -187,3 +188,71 @@ export type NewCompany = Pick<Company, 'segment' | 'legal_name'> & Partial<Pick<
 
 export type EditableCompanyField = 'legal_name' | 'display_name' | 'siren' | 'naf' | 'legal_form' | 'headcount_range';
 export type EditableEstablishmentField = 'address' | 'postal_code' | 'city' | 'phone' | 'email' | 'website' | 'trade_name';
+
+// --- S02 : collecte ---------------------------------------------------------
+export type JobState = 'en_attente' | 'en_cours' | 'annulee' | 'terminee' | 'erreur';
+export interface CollectionJob {
+  id: string;
+  kind: 'collecte' | 'import_csv';
+  label: string | null;
+  params: { sources?: string[]; segments?: Segment[] };
+  state: JobState;
+  counters: Record<string, unknown>;
+  error: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+}
+
+export interface PayloadField { v: string | null; src: Source; lvl: Level; url?: string; at?: string }
+export interface CollectedPayload {
+  company: { fields: Record<string, PayloadField> };
+  establishment: { osm_ref?: string; fields: Record<string, PayloadField> };
+  categories?: { label: string; confidence: 'verifie' | 'declare' | 'deduit'; source: string }[];
+  osm_match?: 'siret' | 'nom+proximite' | 'position' | null;
+}
+
+export type ResultStatus = 'a_valider' | 'importe' | 'ignore' | 'erreur';
+export interface CollectionResult {
+  id: string;
+  job_id: string;
+  match_key: string;
+  segment: Segment;
+  display_name: string;
+  city: string | null;
+  sources: Source[];
+  payload: CollectedPayload;
+  action: 'nouveau' | 'mise_a_jour';
+  excluded_reason: string | null;
+  status: ResultStatus;
+  company_id: string | null;
+  message: string | null;
+}
+
+export interface ResultFilters { status?: ResultStatus; segment?: Segment; search?: string; hideExcluded?: boolean }
+
+export interface ImportSummary { importes: number; nouvelles: number; erreurs: number; propositions: number }
+
+export interface FieldProposal {
+  id: string;
+  company_id: string | null;
+  entity_type: 'company' | 'establishment';
+  entity_id: string;
+  field: string;
+  value: string | null;
+  current_value: string | null;
+  source: Source;
+  source_url: string | null;
+  level: Level;
+  collected_at: string;
+  company_name?: string;
+}
+
+/** Ligne d'aperçu à créer (import CSV). */
+export interface NewResult {
+  match_key: string;
+  segment: Segment;
+  display_name: string;
+  city: string | null;
+  payload: CollectedPayload;
+}

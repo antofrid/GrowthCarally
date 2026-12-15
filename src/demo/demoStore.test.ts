@@ -65,3 +65,37 @@ describe('DemoStore', () => {
     expect((await store.listProspects({ segment: 'repairer', includeArchived: true })).length).toBe(before.length);
   });
 });
+
+describe('DemoStore · collecte', () => {
+  it('importe l\'aperçu, respecte le verrou manuel puis accepte une proposition', async () => {
+    const [job] = await store.listJobs();
+    const results = await store.listResults(job.id, { status: 'a_valider', hideExcluded: true });
+    expect(results).toHaveLength(4);
+    const r = await store.importResults(results.map((x) => x.id));
+    expect(r).toMatchObject({ importes: 4, nouvelles: 4, erreurs: 0 });
+    const imported = (await store.listResults(job.id, { status: 'importe' }))[0];
+    const d = (await store.getCompany(imported.company_id!))!;
+    expect(d.company.is_demo).toBe(true);
+    expect(d.provenance.find((p) => p.field === 'siren')).toMatchObject({ source: 'sirene', level: 'verifie', manual_lock: false });
+    const est = d.establishments[0];
+    await store.editEstablishmentField(est.id, 'city', 'Ville corrigée');
+
+    // Nouvel import CSV de la même entreprise : la ville verrouillée devient une proposition.
+    const siret = est.siret!;
+    const jobId = await store.createImportJob('test.csv', [{
+      match_key: `siret:${siret}`, segment: d.company.segment, display_name: 'X', city: 'Autre',
+      payload: { company: { fields: {} }, establishment: { fields: { siret: { v: siret, src: 'import', lvl: 'declare' }, city: { v: 'Autre', src: 'import', lvl: 'declare' } } } },
+    }]);
+    const [row] = await store.listResults(jobId, {});
+    expect((await store.importResults([row.id])).propositions).toBe(1);
+    expect((await store.getCompany(d.company.id))!.establishments[0].city).toBe('Ville corrigée');
+    const [p] = await store.listProposals();
+    await store.decideProposal(p.id, true);
+    expect((await store.getCompany(d.company.id))!.establishments[0].city).toBe('Autre');
+    expect(await store.listProposals()).toHaveLength(0);
+  });
+  it('refuse une 2e collecte en attente', async () => {
+    await store.requestCollection({ sources: ['sirene'], segments: ['repairer'] });
+    await expect(store.requestCollection({ sources: ['sirene'], segments: ['repairer'] })).rejects.toThrow(/déjà/);
+  });
+});
