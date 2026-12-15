@@ -5,6 +5,7 @@ import { ProspectsPage } from './pages/ProspectsPage';
 import { CompanyPage } from './pages/CompanyPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { CollectePage } from './pages/CollectePage';
+import { CarallyPage } from './pages/CarallyPage';
 
 const SOON = ['Aujourd’hui', 'Campagnes', 'Carte & tournées', 'Statistiques', 'Bibliothèque'];
 
@@ -16,6 +17,7 @@ function Layout() {
         <div className="brand">CarAlly <span>Growth</span></div>
         <NavLink to="/prospects">Prospects</NavLink>
         <NavLink to="/collecte">Collecte</NavLink>
+        <NavLink to="/carally">CarAlly</NavLink>
         {SOON.map((s) => <span key={s} className="soon" title="Prévu dans une prochaine session">{s}</span>)}
         <NavLink to="/parametres">Paramètres</NavLink>
         <div className="sidebar-foot">
@@ -46,6 +48,7 @@ export function App() {
             <Route path="prospects" element={<ProspectsPage />} />
             <Route path="prospects/:id" element={<CompanyPage />} />
             <Route path="collecte" element={<CollectePage />} />
+            <Route path="carally" element={<CarallyPage />} />
             <Route path="parametres" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/prospects" replace />} />
           </Route>

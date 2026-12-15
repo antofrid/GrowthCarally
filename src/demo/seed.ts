@@ -3,7 +3,7 @@
 import type {
   AppUser, Category, CommercialStatus, Company, Contact, Establishment, EstablishmentCategory,
   FleetInfo, Interaction, Provenance, Segment, Settings, StatusChange, Task,
-  CollectionJob, CollectionResult, FieldProposal, PayloadField, SavedView,
+  CollectionJob, CollectionResult, FieldProposal, PayloadField, SavedView, CarallyAccount, SyncRun,
 } from '../data/types';
 
 export interface DemoState {
@@ -25,6 +25,8 @@ export interface DemoState {
   results: CollectionResult[];
   views?: SavedView[];
   proposals: (FieldProposal & { status: 'a_valider' | 'accepte' | 'refuse' })[];
+  carally?: CarallyAccount[];
+  syncRuns?: SyncRun[];
 }
 
 export const DEMO_VERSION = 4;

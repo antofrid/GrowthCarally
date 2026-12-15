@@ -57,6 +57,8 @@ Postgres (Supabase). Toutes les tables : `id uuid`, `created_at`, `updated_at`, 
 - `carally_matches` : carally_account_id, company_id, méthode (`siret|manuel`), confiance, validé_par
 - `sync_runs` : début, fin, curseur, lignes lues, erreurs, état
 
+> **S04 (15/12/2026)** : implémenté dans `supabase/migrations/20261217000001_s04_carally.sql` : `carally_accounts` (miroir sans donnée personnelle + rapprochement : `match_status` sans_fiche / auto / a_verifier / valide / rejete, effets appliqués une fois), `sync_runs`, fonctions `apply_carally_sync` (service_role), `decide_carally_match`, `carally_apply_effects`. `carally_matches` fusionnée dans `carally_accounts`. Invitations : non traitées (D-30).
+
 ## Sécurité et conformité
 - `audit_log` : actions sensibles (exports, envois, suppressions, changements de paramètres)
 - `expenses` : date, service, montant, validé_par (vide en V1)

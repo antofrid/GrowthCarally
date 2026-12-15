@@ -7,6 +7,7 @@ import type { CompanyDetail, EditableCompanyField, EditableEstablishmentField, I
 import { findProvenance } from '../lib/provenance';
 import { headcountBand, HEADCOUNT_BAND_LABELS, rulesFor, scoreRow, scoreTier } from '../lib/scoring';
 import { useAsync } from '../lib/useAsync';
+import { activitySummary } from '../lib/carally';
 import { SEGMENT_LABELS, telHref } from './ProspectsPage';
 
 const KIND_LABELS: Record<InteractionKind, string> = {
@@ -27,6 +28,7 @@ export function CompanyPage() {
     const [statuses, categories, users, settings] = await Promise.all([store.listStatuses(), store.listCategories(), store.listUsers(), store.getSettings()]);
     return { statuses, categories, users, settings };
   }, [store]);
+  const carally = useAsync(() => store.getCarallyAccountForCompany(id), [store, id]);
   const [err, setErr] = useState<string | null>(null);
 
   const run = (fn: () => Promise<void>) => fn().then(() => detail.reload()).catch((e: Error) => setErr(e.message));
@@ -58,6 +60,12 @@ export function CompanyPage() {
         {c.opposition_prospection && <OppositionBadge />}
         {c.is_demo && <span className="badge demo">fictif</span>}
         {c.archived_at && <span className="badge">Archivé</span>}
+        {carally.data && (
+          <Link to="/carally" className={`badge ${carally.data.match_status === 'a_verifier' ? 'verify' : 'level-verifie'}`}
+            title={`${activitySummary(carally.data)} · SIRET ${carally.data.siret}`}>
+            {carally.data.match_status === 'a_verifier' ? 'CarAlly : rapprochement à vérifier' : `Inscrit sur CarAlly le ${new Date(carally.data.signed_up_at).toLocaleDateString('fr-FR')}`}
+          </Link>
+        )}
         <div className="spacer" />
         <label className="inline">Statut
           <select value={c.status_id ?? ''} onChange={(e) => void run(() => store.setStatus(c.id, e.target.value || null))}>
