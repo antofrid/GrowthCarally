@@ -35,14 +35,14 @@ iPhone / Mac ──HTTPS──> growth.carally.fr (SPA Vite+React, hébergement 
 ```
 
 - **Front** : Vite + React + TypeScript (plus léger que Next.js ; pas besoin de SSR pour un outil privé). Leaflet + tuiles OSM (respect de la politique d'usage des tuiles ; volume faible).
-- **Hébergement** : voir DECISIONS Q-01. Par défaut **Cloudflare Pages** (gratuit, usage commercial autorisé) avec `growth.carally.fr` en CNAME chez le gestionnaire DNS actuel de carally.fr. Alternative à 0 € : projet supplémentaire dans l'équipe **Vercel Pro** de CarAlly si elle existe.
+- **Hébergement** (DECISIONS V-01) : nouveau projet dans l'équipe **Vercel Pro** existante de CarAlly, domaine `growth.carally.fr`. Déploiements, variables et secrets séparés de CarAlly.fr.
 - **Base et Auth** : nouveau projet Supabase dans une **organisation Free séparée**. Raison : dans une organisation Pro, chaque projet supplémentaire coûte ~10 $/mois de calcul (Micro). L'offre Free autorise 2 projets actifs.
 - **Pause Supabase Free** (après 7 jours sans activité) : requête quotidienne par GitHub Actions.
 - **Sauvegardes** : Supabase Free n'inclut pas de sauvegarde automatique → `pg_dump` hebdomadaire chiffré (clé dans les secrets GitHub), conservé comme artefact privé (rétention 30–90 jours) + export manuel possible vers le Mac.
 - **Collecte** : scripts TypeScript (`fetch` natif, aucune dépendance lourde), lancés par l'interface (file de tâches en base) puis exécutés par GitHub Actions ; pause/reprise via l'état de la tâche ; cache des réponses par clé de requête.
 
 ## 4. Coût mensuel réel estimé
-- Récurrent : **0 €** (Cloudflare Pages Free ou Vercel Pro existant, Supabase Free, GitHub Free, Gmail existant, API publiques).
+- Récurrent : **0 €** (Vercel Pro existant, Supabase Free, GitHub Free, Gmail existant, API publiques).
 - Pas de nouveau domaine (sous-domaine de carally.fr).
 - Seuil de dépassement prévisible : ~80 000–100 000 fiches complètes avec historique (limite 500 Mo). Option alors : Supabase Pro (25 $/mois) — **uniquement après accord**.
 

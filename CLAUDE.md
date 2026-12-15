@@ -19,13 +19,13 @@ Application en **français**, utilisée par 1 à 2 personnes (Antonio, puis son 
 6. **Ne jamais inventer une donnée.** Chaque champ porte sa source, sa date et son niveau : vérifié / déclaré / estimé / déduit / inconnu.
 7. Une correction manuelle n'est jamais écrasée par une collecte automatique (verrou par champ).
 8. Pas de scraping de Google Maps ni d'annuaires propriétaires. Respecter quotas, robots.txt, CGU et licences.
-9. Respecter `opposition_diffusion_commerciale` et les établissements non diffusibles (voir DECISIONS D-08).
+9. Signaler `opposition_diffusion_commerciale` par un badge (non exclus, DECISIONS V-03) ; respecter les établissements non diffusibles.
 10. Pilote : pas de collecte au-delà des Yvelines (78) sans validation des résultats par Antonio.
 11. Ne pas déclarer une fonctionnalité terminée sans vérification réelle.
 
 ## Pile technique (voir DECISIONS)
 - Front : Vite + React + TypeScript, SPA statique, Leaflet/OpenStreetMap.
-- Données/Auth : Supabase (projet **dédié**, organisation Free séparée de CarAlly), RLS partout.
+- Données/Auth : Supabase (projet **dédié**, organisation Free séparée de CarAlly). Hébergement : nouveau projet dans l'équipe Vercel Pro de CarAlly, RLS partout.
 - Tâches : GitHub Actions planifiées (collecte, synchro, sauvegarde, anti-pause) + Supabase Edge Functions.
 - Scripts de collecte : TypeScript (Node), dépendances minimales, exécutables en CI ou en local.
 

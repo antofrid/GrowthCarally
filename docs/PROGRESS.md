@@ -18,12 +18,14 @@
 - Forte proportion d'entreprises en opposition à la diffusion commerciale → validation juridique (Q-03).
 - La branche `main` n'existe pas encore (dépôt vide) : la PR S00 nécessite de créer `main`.
 
+### Réponses d'Antonio (15/12/2026)
+- Q-01 à Q-05 répondues (voir DECISIONS V-01 à V-05). Reste : confirmation du lancement de S01 et création de la branche `main`.
+
 ### Actions manuelles nécessaires (Antonio)
-- Répondre à Q-01 à Q-06 (docs/DECISIONS.md).
 - Plus tard (S01) : créer l'organisation et le projet Supabase Free dédiés, ajouter les secrets dans GitHub.
 
 ### Prochaine étape
 S01 — Fondations et CRM, après validation de S00.
 
 ### Prompt de reprise
-« Session S01 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S00 validée avec les réponses suivantes : [réponses Q-01 à Q-05]. Initialise le projet Vite+React+TS, le schéma Supabase (docs/DATABASE.md, périmètre CRM), l'authentification 2 utilisateurs et les écrans Prospects/fiche/Paramètres, avec données de test fictives. »
+« Session S01 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S00 validée (DECISIONS V-01 à V-05 : Vercel Pro, Supabase Free 2e projet, opposition non exclue, e-mail @carally.fr). Initialise le projet Vite+React+TS, le schéma Supabase (docs/DATABASE.md, périmètre CRM), l'authentification 2 utilisateurs et les écrans Prospects/fiche/Paramètres, avec données de test fictives. »
