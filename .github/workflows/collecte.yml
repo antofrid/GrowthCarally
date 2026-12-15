@@ -1,7 +1,8 @@
 name: Collecte
 # Collecte SIRENE + OpenStreetMap limitée aux Yvelines (78). Aucune donnée prospect dans Git.
-# - push sur une branche claude/** : essai à blanc (aucune écriture, secrets non transmis), compteurs en annotations.
-# - push sur main modifiant collector/ : collecte réelle (aperçu seulement, l'import reste manuel).
+# - push sur une branche claude/** : essai à blanc de l'enrichissement sites web des réparateurs
+#   (collecte SIRENE + OSM en mémoire, aucune écriture, secrets non transmis), compteurs en annotations.
+# - push sur main modifiant collector/ : enrichissement sites web réel (aperçu seulement, l'import reste manuel).
 # - schedule : traite la tâche « en attente » créée depuis l'écran Collecte (sinon ne fait rien).
 # - workflow_dispatch : lancement manuel depuis l'onglet Actions.
 on:
@@ -15,7 +16,7 @@ on:
       sources:
         description: "Sources"
         type: choice
-        options: ["sirene,osm", "sirene", "osm"]
+        options: ["sirene,osm", "sirene", "osm", "site"]
         default: "sirene,osm"
   schedule:
     - cron: "0 6,12 * * *"   # 7 h et 13 h (heure de Paris en hiver)
@@ -30,7 +31,7 @@ concurrency:
 jobs:
   collecte:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,6 +41,7 @@ jobs:
         run: node collector/run.ts
         env:
           COLLECT_MODE: ${{ (github.event_name == 'push' && github.ref != 'refs/heads/main') && 'dry' || (github.event_name != 'workflow_dispatch') && 'write' || inputs.mode }}
-          COLLECT_SOURCES: ${{ inputs.sources || 'sirene,osm' }}
+          COLLECT_SOURCES: ${{ inputs.sources || (github.event_name == 'push' && 'site') || '' }}
+          COLLECT_SEGMENTS: ${{ (github.event_name == 'push' && 'repairer') || '' }}
           SUPABASE_URL: ${{ (github.event_name != 'push' || github.ref == 'refs/heads/main') && secrets.SUPABASE_URL || '' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ (github.event_name != 'push' || github.ref == 'refs/heads/main') && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}

@@ -190,4 +190,31 @@ export function buildDemoCollection(s: DemoState, now = new Date()) {
       },
     });
   });
+
+  // Enrichissement sites web fictif (S03) : complète deux fiches de la collecte ci-dessus (domaines .example, inexistants).
+  const webJob = 'job-demo-0002';
+  s.jobs.push({
+    id: webJob, kind: 'collecte', label: 'Enrichissement fictif (démo)', params: { sources: ['site'], segments: ['repairer'] },
+    state: 'terminee', counters: { total: 2, site: { cibles: 4 }, pct: { phone: '50 % → 75 %', email: '0 % → 50 %' } }, error: null,
+    started_at: at, finished_at: at, created_at: at,
+  });
+  const W = (v: string, url: string, lvl: 'declare' | 'deduit' = 'declare'): PayloadField => ({ v, src: 'site', lvl, url, at });
+  const web: [string, string, string, Record<string, PayloadField>, 'siren' | 'nom+cp'][] = [
+    ['CARROSSERIE DES ÉTANGS (FICTIF)', '00090000100011', 'Versailles',
+      { email: W('contact@carrosserie-etangs.example', 'https://carrosserie-etangs.example/contact'), website: W('https://carrosserie-etangs.example/', 'https://carrosserie-etangs.example/mentions-legales') }, 'siren'],
+    ['GARAGE DU PLATEAU DÉMO', '00090000200011', 'Poissy',
+      { phone: W('+33 1 00 00 00 02', 'https://garage-plateau.example/', 'deduit'), website: W('https://garage-plateau.example/', 'https://garage-plateau.example/', 'deduit') }, 'nom+cp'],
+  ];
+  web.forEach(([name, siret, city, fields, methode], i) => {
+    const url = fields.website.v as string;
+    s.results.push({
+      id: `res-demo-web-${i + 1}`, job_id: webJob, match_key: `siret:${siret}`, segment: 'repairer', display_name: name, city,
+      sources: ['site'], action: 'mise_a_jour', excluded_reason: null, status: 'a_valider', company_id: null, message: null,
+      payload: {
+        company: { fields: {} }, establishment: { fields: { siret: F(siret), ...fields } }, categories: [],
+        site: { url, methode, pages: [url] },
+        verify: methode === 'nom+cp' ? 'Site trouvé par nom + code postal (SIREN absent du site) : à vérifier' : null,
+      },
+    });
+  });
 }

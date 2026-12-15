@@ -119,3 +119,11 @@ tr.selected td { background: #f3f6ff; }
   .stack-sm td:empty { display: none; }
   .stack-sm td[data-label]::before { content: attr(data-label) " : "; color: var(--muted); font-size: .8rem; }
 }
+/* S03 — coordonnées : liens d'appel / e-mail, visibles sur téléphone dans la liste */
+.only-sm { display: none; }
+.contact-links a { margin-right: .6rem; }
+.field-value a { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .only-sm { display: block; }
+  .contact-links a { display: inline-block; padding: .25rem 0; }
+}

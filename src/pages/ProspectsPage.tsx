@@ -6,6 +6,9 @@ import type { ProspectFilters, Segment } from '../data/types';
 import { downloadCsv, toCsv } from '../lib/csv';
 import { useAsync } from '../lib/useAsync';
 
+/** Lien d'appel (tel:) à partir d'un numéro affiché. */
+export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
+
 export const SEGMENT_LABELS: Record<Segment, string> = { repairer: 'Réparateurs', fleet: 'Professionnels' };
 
 export function ProspectsPage() {
@@ -18,11 +21,12 @@ export function ProspectsPage() {
   const [categoryId, setCategoryId] = useState('');
   const [city, setCity] = useState('');
   const [opposition, setOpposition] = useState<ProspectFilters['opposition']>('all');
+  const [contact, setContact] = useState<ProspectFilters['contact']>('all');
   const [includeArchived, setIncludeArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const [limit, setLimit] = useState(500);
 
-  const filters: ProspectFilters = { segment, search, statusId: statusId || undefined, categoryId: categoryId || undefined, city, opposition, includeArchived };
+  const filters: ProspectFilters = { segment, search, statusId: statusId || undefined, categoryId: categoryId || undefined, city, opposition, contact, includeArchived };
   const refs = useAsync(async () => {
     const [statuses, categories, users] = await Promise.all([store.listStatuses(segment), store.listCategories(segment), store.listUsers()]);
     return { statuses, categories, users };
@@ -79,6 +83,12 @@ export function ProspectsPage() {
           <option value="only">Avec opposition</option>
           <option value="hide">Sans opposition</option>
         </select>
+        <select value={contact} onChange={(e) => setContact(e.target.value as ProspectFilters['contact'])} aria-label="Coordonnées">
+          <option value="all">Coordonnées : toutes</option>
+          <option value="phone">Avec téléphone</option>
+          <option value="email">Avec e-mail</option>
+          <option value="none">Sans téléphone ni e-mail</option>
+        </select>
         <label className="check"><input type="checkbox" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} /> Archivés</label>
       </div>
 
@@ -95,6 +105,12 @@ export function ProspectsPage() {
                   {c.opposition_prospection && <> <OppositionBadge /></>}
                   {c.is_demo && <span className="badge demo">fictif</span>}
                   <div className="muted small">{c.siren ? `SIREN ${c.siren}` : 'SIREN inconnu'}</div>
+                  {(e?.phone || e?.email) && (
+                    <div className="small only-sm contact-links">
+                      {e.phone && <a href={telHref(e.phone)}>☎ {e.phone}</a>}
+                      {e.email && <a href={`mailto:${e.email}`}>@ {e.email}</a>}
+                    </div>
+                  )}
                 </td>
                 <td className="hide-sm">{categoryIds.map((id) => catById.get(id)).filter(Boolean).join(', ') || '—'}</td>
                 <td>{e?.city ? `${e.city} (${e.postal_code ?? '?'})` : '—'}</td>
