@@ -3,6 +3,7 @@ import type {
   EditableEstablishmentField, FleetInfo, Interaction, NewCompany, ProspectFilters, ProspectRow,
   Segment, Settings, SavedView, ViewState, BulkPatch, Task, CollectionJob, CollectionResult, ResultFilters, ImportSummary, FieldProposal, NewResult,
   CarallyAccount, SyncRun,
+  EmailTemplate, Campaign, CampaignRecipient, EmailMessage, Suppression, AddRecipientsSummary, SendResult, UnsubscribeResult,
 } from './types';
 
 /** Interface commune au mode démo (navigateur) et au mode Supabase. */
@@ -61,4 +62,33 @@ export interface DataStore {
   decideCarallyMatch(carallyId: string, companyId: string | null, accept: boolean): Promise<void>;
   /** Mode démo seulement : synchro simulée avec des comptes CarAlly fictifs. */
   simulateCarallySync?(): Promise<Record<string, number>>;
+
+  // S05 — Campagnes e-mail (simulation uniquement : aucun envoi réel).
+  listTemplates(): Promise<EmailTemplate[]>;
+  saveTemplate(t: Partial<EmailTemplate> & Pick<EmailTemplate, 'name' | 'subject' | 'body' | 'segment'>): Promise<string>;
+  listCampaigns(): Promise<Campaign[]>;
+  getCampaign(id: string): Promise<Campaign | null>;
+  saveCampaign(c: Partial<Campaign> & Pick<Campaign, 'name' | 'segment' | 'steps'>): Promise<string>;
+  setCampaignStatus(id: string, status: Campaign['status']): Promise<void>;
+  /** Ajout contrôlé (exclusions, statuts, adresse retenue) ; renvoie les motifs d'écart. */
+  addRecipients(campaignId: string, companyIds: string[]): Promise<AddRecipientsSummary>;
+  listRecipients(campaignId: string): Promise<CampaignRecipient[]>;
+  /** Participations d'une fiche (pour la fiche prospect). */
+  listRecipientsForCompany(companyId: string): Promise<(CampaignRecipient & { campaign_name: string })[]>;
+  /** Arrêt manuel ou « a répondu » (arrête la séquence). */
+  stopRecipient(id: string, state: 'repondu' | 'arrete', reason: string): Promise<void>;
+  removeRecipient(id: string): Promise<void>;
+  /** Validation individuelle (niveau 1) : enregistre le message simulé si toutes les règles sont respectées. */
+  recordSend(recipientId: string, subject: string, body: string): Promise<SendResult>;
+  /** Simulation : avance le temps de la campagne (rend dues les relances). */
+  simulateTime(campaignId: string, days: number): Promise<number>;
+  listMessages(f: { campaignId?: string; companyId?: string }): Promise<EmailMessage[]>;
+  /** Messages (simulés compris) enregistrés depuis minuit, heure de Paris. */
+  countMessagesToday(): Promise<number>;
+  listSuppressions(): Promise<Suppression[]>;
+  addSuppression(s: Pick<Suppression, 'kind' | 'value' | 'reason' | 'note'>): Promise<void>;
+  /** Admin seulement. */
+  removeSuppression(id: string): Promise<void>;
+  /** Page publique de désinscription (sans compte). */
+  unsubscribe(token: string): Promise<UnsubscribeResult>;
 }

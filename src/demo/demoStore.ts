@@ -8,6 +8,9 @@ import { matchesFilters } from '../lib/filters';
 import { buildSeed, DEMO_VERSION, type DemoState } from './seed';
 import type { CarallyAccount } from '../data/types';
 import { isActive, isLinked, matchAccount, targetStatus } from '../lib/carally';
+import type { AddRecipientsSummary, Campaign, CampaignRecipient, EmailTemplate, SendResult, Suppression, UnsubscribeResult } from '../data/types';
+import { afterSend, blockReason, cleanEmail, companyLabel, findSuppression, isDue, parisDayStart, pickEmail } from '../lib/campaigns';
+import { DEFAULT_TEMPLATES } from '../lib/defaultTemplates';
 
 const KEY = 'carally-growth-demo';
 
@@ -454,7 +457,169 @@ export class DemoStore implements DataStore {
     this.persist();
     return stats;
   }
+
+  // -------------------------------------------------------------------------
+  // S05 — Campagnes (simulation). Mêmes règles que les fonctions SQL.
+  // -------------------------------------------------------------------------
+  private templates() {
+    return (this.s.templates ??= DEFAULT_TEMPLATES.map((t) => ({ ...t, id: uid(), updated_at: now() })));
+  }
+  private camps() { return (this.s.campaigns ??= []); }
+  private recips() { return (this.s.recipients ??= []); }
+  private msgs() { return (this.s.messages ??= []); }
+  private supps() { return (this.s.suppressions ??= []); }
+  private blockFor(companyId: string, email: string | null) {
+    const c = this.s.companies.find((x) => x.id === companyId);
+    if (!c) return 'Fiche supprimée';
+    return blockReason(c, this.s.statuses.find((st) => st.id === c.status_id), findSuppression(this.supps(), email, c.siren));
+  }
+  /** Équivalent des déclencheurs : statut qui arrête, archivage, exclusion → séquence arrêtée. */
+  private sweepStops() {
+    let changed = false;
+    for (const r of this.recips()) {
+      if (r.state !== 'actif') continue;
+      const why = this.blockFor(r.company_id, r.email);
+      if (why) { Object.assign(r, { state: 'arrete', stop_reason: why, next_due_at: null }); changed = true; }
+    }
+    if (changed) this.persist();
+  }
+  private withLabels(r: CampaignRecipient): CampaignRecipient {
+    const c = this.s.companies.find((x) => x.id === r.company_id);
+    const ests = this.s.establishments.filter((e) => e.company_id === r.company_id);
+    const head = ests.find((e) => e.is_head_office) ?? ests[0] ?? null;
+    return { ...r, company_name: c ? companyLabel(c, head) : '', city: head?.city ?? null,
+      contact_name: this.s.contacts.find((k) => k.id === r.contact_id)?.full_name ?? null };
+  }
+
+  async listTemplates() { return clone([...this.templates()].sort((a, b) => a.name.localeCompare(b.name))); }
+  async saveTemplate(t: Parameters<DataStore['saveTemplate']>[0]) {
+    if (!t.name.trim() || !t.subject.trim() || !t.body.trim()) throw new Error('Nom, objet et message sont obligatoires.');
+    const ex = t.id && this.templates().find((x) => x.id === t.id);
+    if (ex) { Object.assign(ex, t, { updated_at: now() }); this.persist(); return ex.id; }
+    const rec: EmailTemplate = { active: true, ...t, id: uid(), updated_at: now() };
+    this.templates().push(rec); this.persist(); return rec.id;
+  }
+  async listCampaigns() { return clone([...this.camps()].sort((a, b) => b.created_at.localeCompare(a.created_at))); }
+  async getCampaign(id: string) { return clone(this.camps().find((c) => c.id === id) ?? null); }
+  async saveCampaign(c: Parameters<DataStore['saveCampaign']>[0]) {
+    const ex = c.id && this.camps().find((x) => x.id === c.id);
+    const { simulation: _s, ...rest } = c;
+    if (ex) { Object.assign(ex, rest, { updated_at: now() }); this.persist(); return ex.id; }
+    const rec: Campaign = { status: 'brouillon', daily_cap: null, sender_name: 'L’équipe CarAlly', signup_url: 'https://carally.fr',
+      ...rest, simulation: true, id: uid(), created_at: now(), updated_at: now() };
+    this.camps().push(rec); this.persist(); return rec.id;
+  }
+  async setCampaignStatus(id: string, status: Campaign['status']) {
+    const c = this.camps().find((x) => x.id === id);
+    if (!c) throw new Error('Campagne introuvable');
+    c.status = status; c.updated_at = now(); this.persist();
+  }
+  async addRecipients(campaignId: string, companyIds: string[]): Promise<AddRecipientsSummary> {
+    const camp = this.camps().find((x) => x.id === campaignId);
+    if (!camp) throw new Error('Campagne introuvable');
+    if (camp.status === 'terminee') throw new Error('Campagne terminée');
+    const out: AddRecipientsSummary = { added: 0, skipped: {} };
+    const skip = (k: keyof AddRecipientsSummary['skipped']) => { out.skipped[k] = (out.skipped[k] ?? 0) + 1; };
+    for (const id of companyIds) {
+      const c = this.s.companies.find((x) => x.id === id);
+      if (!c) continue;
+      if (this.recips().some((r) => r.campaign_id === campaignId && r.company_id === id)) { skip('deja'); continue; }
+      if (c.segment !== camp.segment) { skip('autre_segment'); continue; }
+      const picked = pickEmail(this.s.contacts.filter((k) => k.company_id === id), this.s.establishments.filter((e) => e.company_id === id));
+      const why = this.blockFor(id, picked?.email ?? null);
+      if (why?.startsWith('Fiche archivée')) { skip('archive'); continue; }
+      if (why?.startsWith('Statut')) { skip('statut'); continue; }
+      if (why?.startsWith('Exclusion')) { skip('exclusion'); continue; }
+      if (!picked) { skip('sans_email'); continue; }
+      this.recips().push({ id: uid(), campaign_id: campaignId, company_id: id, contact_id: picked.contact_id, email: picked.email,
+        next_step: 0, next_due_at: now(), state: 'actif', stop_reason: null, opposition: c.opposition_prospection,
+        unsubscribe_token: uid(), added_at: now(), last_sent_at: null });
+      out.added++;
+    }
+    this.persist();
+    return out;
+  }
+  async listRecipients(campaignId: string) {
+    this.sweepStops();
+    return clone(this.recips().filter((r) => r.campaign_id === campaignId).map((r) => this.withLabels(r)));
+  }
+  async listRecipientsForCompany(companyId: string) {
+    this.sweepStops();
+    return clone(this.recips().filter((r) => r.company_id === companyId)
+      .map((r) => ({ ...r, campaign_name: this.camps().find((c) => c.id === r.campaign_id)?.name ?? '' })));
+  }
+  async stopRecipient(id: string, state: 'repondu' | 'arrete', reason: string) {
+    const r = this.recips().find((x) => x.id === id);
+    if (!r) throw new Error('Destinataire introuvable');
+    Object.assign(r, { state, stop_reason: reason.slice(0, 300) }); this.persist();
+  }
+  async removeRecipient(id: string) {
+    if (this.msgs().some((m) => m.recipient_id === id)) throw new Error('Retrait impossible : un message a déjà été enregistré pour ce destinataire (utilisez « Arrêter »).');
+    this.s.recipients = this.recips().filter((r) => r.id !== id); this.persist();
+  }
+  async recordSend(recipientId: string, subject: string, body: string): Promise<SendResult> {
+    const r = this.recips().find((x) => x.id === recipientId);
+    if (!r) throw new Error('Destinataire introuvable');
+    const camp = this.camps().find((c) => c.id === r.campaign_id)!;
+    if (camp.status !== 'active') return { ok: false, reason: `Campagne non active (${camp.status})` };
+    if (r.state !== 'actif') return { ok: false, reason: 'Destinataire hors séquence' };
+    if (!isDue(r)) return { ok: false, reason: 'Étape pas encore due' };
+    if (!camp.simulation) throw new Error('Envoi réel non disponible (S05 : simulation uniquement)');
+    const why = this.blockFor(r.company_id, r.email);
+    if (why) { Object.assign(r, { state: 'arrete', stop_reason: why, next_due_at: null }); this.persist(); return { ok: false, reason: why }; }
+    const cap = camp.daily_cap ?? this.s.settings.email_daily_cap ?? 20;
+    if ((await this.countMessagesToday()) >= cap) return { ok: false, reason: `Plafond du jour atteint (${cap})` };
+    if (!camp.steps[r.next_step]) return { ok: false, reason: 'Aucune étape à envoyer' };
+    if (!subject.trim() || subject.length > 200) throw new Error('Objet invalide');
+    if (!body.includes(r.unsubscribe_token)) throw new Error('Lien de désinscription absent du message');
+    const id = uid(); const at = new Date();
+    this.msgs().push({ id, campaign_id: camp.id, recipient_id: r.id, company_id: r.company_id, step: r.next_step, to_email: r.email,
+      subject: subject.trim(), body, mode: 'simulation', status: 'simule', sent_at: at.toISOString(), created_by: this.me() });
+    Object.assign(r, afterSend(camp.steps, r.next_step, at), { last_sent_at: at.toISOString() });
+    this.persist();
+    return { ok: true, message_id: id };
+  }
+  async simulateTime(campaignId: string, days: number) {
+    if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error('Entre 1 et 30 jours');
+    let n = 0;
+    for (const r of this.recips()) {
+      if (r.campaign_id !== campaignId || r.state !== 'actif' || !r.next_due_at) continue;
+      r.next_due_at = new Date(new Date(r.next_due_at).getTime() - days * 86_400_000).toISOString(); n++;
+    }
+    this.persist(); return n;
+  }
+  async listMessages(f: { campaignId?: string; companyId?: string }) {
+    return clone(this.msgs().filter((m) => (!f.campaignId || m.campaign_id === f.campaignId) && (!f.companyId || m.company_id === f.companyId))
+      .sort((a, b) => b.sent_at.localeCompare(a.sent_at)));
+  }
+  async countMessagesToday() {
+    const start = parisDayStart().getTime();
+    return this.msgs().filter((m) => new Date(m.sent_at).getTime() >= start).length;
+  }
+  async listSuppressions() { return clone([...this.supps()].sort((a, b) => b.created_at.localeCompare(a.created_at))); }
+  async addSuppression(s: Pick<Suppression, 'kind' | 'value' | 'reason' | 'note'>) {
+    const value = s.value.trim().toLowerCase();
+    if (s.kind === 'email' && !cleanEmail(value)) throw new Error('Adresse e-mail invalide.');
+    if (s.kind === 'siren' && !/^[0-9]{9}$/.test(value)) throw new Error('SIREN invalide (9 chiffres).');
+    if (s.kind === 'domaine' && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(value)) throw new Error('Domaine invalide (ex. exemple.fr).');
+    if (this.supps().some((x) => x.kind === s.kind && x.value === value)) throw new Error('Cette valeur est déjà dans la liste d’exclusion.');
+    this.supps().push({ ...s, value, id: uid(), created_at: now() });
+    this.persist();
+    this.sweepStops();
+  }
+  async removeSuppression(id: string) {
+    const me = this.s.users.find((u) => u.user_id === this.me());
+    if (me?.role !== 'admin') throw new Error('Seul un administrateur peut retirer une exclusion.');
+    this.s.suppressions = this.supps().filter((x) => x.id !== id); this.persist();
+  }
+  async unsubscribe(token: string): Promise<UnsubscribeResult> {
+    const r = this.recips().find((x) => x.unsubscribe_token === token);
+    if (!r) return 'invalide';
+    // Toutes les campagnes du mode démo sont en simulation : rien n'est enregistré.
+    return this.camps().find((c) => c.id === r.campaign_id)?.simulation === false ? 'ok' : 'simulation';
+  }
 }
+
 
 const BOOL_FIELDS = new Set(['opposition_prospection', 'is_network', 'diffusible', 'is_head_office']);
 const NUM_FIELDS = new Set(['lat', 'lon', 'establishments_count']);

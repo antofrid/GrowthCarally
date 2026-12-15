@@ -44,11 +44,13 @@ Postgres (Supabase). Toutes les tables : `id uuid`, `created_at`, `updated_at`, 
 - `api_usage` : source, jour, nb_appels, quota
 - `job_logs` : niveau, message (purge 90 j)
 
-## Campagnes
-- `email_templates`, `campaigns` (niveau d'automatisation, plafond/jour, état, séquence jsonb J0/J7/J15)
-- `campaign_recipients` : état (`brouillon|à_valider|validé|envoyé|répondu|arrêté`), raison_arrêt
-- `email_messages` : gmail_message_id, thread_id, direction, date, état (simulation|réel)
-- **`suppression_list`** : email/domaine/siren, motif (désinscription, opposition, invalide, demande de suppression), date — jamais purgée automatiquement
+## Campagnes (S05, migration `20261218000001_s05_campagnes.sql`)
+- `email_templates` : segment (null = les deux), nom, objet, corps avec variables `{{entreprise}}`, `{{ville}}`, `{{salutation}}`, `{{expediteur}}`, `{{lien_inscription}}`, actif
+- `campaigns` : nom, segment, `steps` jsonb `[{day, template_id}]` (≤ 6, J0 d'abord), état (`brouillon|active|en_pause|terminee`), `simulation` (**toujours vrai en S05**, contrainte), plafond/jour (null = paramètres), signature, lien d'inscription
+- `campaign_recipients` : campagne, fiche, contact?, adresse retenue, `next_step`, `next_due_at`, état (`actif|termine|repondu|arrete`), raison d'arrêt, opposition (instantané), jeton de désinscription ; ajout uniquement par `campaign_add_recipients` ; les membres ne peuvent que passer à `repondu`/`arrete` ou retirer avant tout envoi
+- `email_messages` : destinataire, étape, adresse, objet, corps, mode (`simulation|reel`), état (`simule|a_envoyer|envoye|erreur`), identifiants externes (S06) ; écrit uniquement par `campaign_record_send`, lecture seule
+- **`suppression_list`** : email/domaine/siren, motif (désinscription, opposition, invalide, demande de suppression, manuel), note, date — jamais purgée automatiquement ; suppression par l'admin seulement
+- Déclencheurs : statut `stops_campaigns`, archivage ou nouvelle exclusion → séquences arrêtées ; `unsubscribe(jeton)` publique (anon)
 
 ## Invitations et CarAlly
 - `invite_links` : code unique, company_id?, campaign_id?, canal, support, apporteur, créé_par

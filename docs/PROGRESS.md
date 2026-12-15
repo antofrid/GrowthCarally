@@ -1,6 +1,43 @@
 # Avancement
 
-## État au 15/12/2026 — Session S04 (synchro CarAlly en lecture seule)
+## État au 15/12/2026 — Session S05 (campagnes e-mail en simulation)
+
+### Constaté avant la session
+- Synchro CarAlly réelle réussie le 15/12 (2 comptes lus, 0 rapproché) ; non revérifiée depuis le cloud (pas d'accès à la base).
+- **Pas de Google Workspace** sur carally.fr : la messagerie est chez **OVH** (réponse d'Antonio, 15/12). Gmail OAuth abandonné → envoi par SMTP OVH et lecture des réponses par IMAP (D-36).
+
+### Réalisé
+- **Base** (migration `20261218000001_s05_campagnes.sql`) : `email_templates`, `campaigns` (séquence J0/J7/J15 en jsonb, état, plafond, signature, lien d'inscription), `campaign_recipients`, `email_messages`, `suppression_list` ; 6 modèles de départ (3 réparateurs, 3 professionnels) à relire. Contrainte `campaigns_simulation_only` : **aucun envoi réel possible** (D-32).
+- Fonctions : `campaign_add_recipients` (choix de l'adresse, motifs d'écart), `campaign_record_send` (niveau 1 : campagne active, étape due, exclusions, statut, plafond du jour à l'heure de Paris, lien de désinscription présent), `campaign_simulate_time`, `unsubscribe` (publique, sans donnée renvoyée). Déclencheurs : statut « stops_campaigns » (dont la synchro CarAlly), archivage et nouvelle exclusion arrêtent les séquences (D-33, D-34).
+- **Écrans** : menu Campagnes (campagnes, modèles = bibliothèque, exclusions) ; page campagne : activer / arrêt immédiat / terminer, réglages et séquence, file « À valider » avec aperçu modifiable et « Valider (simulation, aucun envoi) », « A répondu », « Arrêter », « Retirer », « Simuler +7 jours », messages enregistrés. Prospects : action groupée « Ajouter à une campagne ». Fiche : carte Campagnes. Page publique `/desinscription?t=…` (bouton de confirmation ; lien de simulation = rien enregistré) (D-35).
+- Pied de message ajouté d'office : signature, origine des données (sources publiques), lien de désinscription.
+
+### Tests effectués et résultats
+- `npm run typecheck` OK ; `npm test` 76/76 (dont 10 campagnes : rendu, variables, adresses, exclusions, séquence, minuit à Paris, parcours démo complet, plafond) ; `npm run build` OK.
+- `npm run test:sql` : groupes existants + `campagnes_test.sql` (6 groupes : intrus, motifs d'écart, ajout direct refusé, campagne réelle refusée, brouillon/pause refusés, lien obligatoire, J0 → J7, plafond, aucune interaction en simulation, arrêt par statut et par exclusion, retrait impossible après envoi, désinscription anon simulation/réelle/déjà, admin seul retire une exclusion).
+- Playwright mode démo, bureau + iPhone 13 : création, ajout depuis Prospects (5 ajoutées, 2 statut, 5 sans e-mail), activation, 2 validations, +7 jours, exclusion de domaine → 5 arrêtés, modèle, page de désinscription ; 0 erreur console.
+- **Non testé** sur la vraie base (pas d'accès depuis le cloud) : à vérifier par Antonio après la migration.
+
+### Problèmes restants
+- Envoi réel, détection des réponses et des rebonds : non faits (S06, accord requis).
+- Le plafond du jour compte tous les messages enregistrés (simulation comprise).
+- Modifier la séquence d'une campagne en cours ne recalcule pas les dates déjà planifiées.
+- Validation juridique (Q-03) toujours recommandée avant le premier envoi réel.
+
+### Actions manuelles (Antonio), dans l'ordre
+1. Fusionner la PR.
+2. Supabase → **vérifier que le sélecteur de projet affiche GrowthCarally** (`pzzarjgqxfklxonmjflg`) → SQL Editor → coller `supabase/migrations/20261218000001_s05_campagnes.sql` → Run ; puis `insert into supabase_migrations.schema_migrations(version, name) values ('20261218000001', 's05_campagnes');`
+3. growth.carally.fr → Campagnes → Modèles : relire et adapter les 6 textes.
+4. Créer une campagne test, ajouter quelques fiches depuis Prospects, l'activer, valider 2 ou 3 messages (simulation).
+5. Pour préparer S06 (envoi réel) : indiquer l'offre e-mail OVH (MX Plan, Email Pro ou Exchange), l'adresse d'envoi @carally.fr, et vérifier dans l'espace client OVH que DKIM est activé pour carally.fr.
+
+### Prochaine étape
+S06 : envoi réel par SMTP OVH depuis GitHub Actions (file `a_envoyer`, secrets `SMTP_USER` / `SMTP_PASSWORD`, en-tête `List-Unsubscribe`), lecture IMAP des réponses et rebonds, SPF/DKIM/DMARC ; **seulement après accord écrit d'Antonio**, d'abord vers une adresse de test à lui.
+
+### Prompt de reprise
+« Session S06 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S05 livrée : campagnes e-mail en simulation (migration s05_campagnes, contrainte campaigns_simulation_only, écrans Campagnes, /desinscription, D-32 à D-36). Vérifie d'abord que la migration est appliquée et qu'une campagne test a été validée en simulation. Pas de Google Workspace : messagerie OVH. Ensuite, et seulement avec l'accord écrit d'Antonio : envoi réel par SMTP OVH depuis GitHub Actions + lecture IMAP des réponses, premier essai vers une adresse d'Antonio. Rappel : toute migration doit être appliquée à la main dans le SQL Editor du projet GrowthCarally (vérifier le sélecteur de projet) puis enregistrée dans supabase_migrations.schema_migrations. »
+
+## Historique — Session S04 (synchro CarAlly en lecture seule)
 
 ### Réalisé
 - **Côté CarAlly (à appliquer par Antonio, choix du 15/12)** : `carally-side/growth_export.sql` crée un schéma `growth` non exposé, la vue `growth.growth_export` (SIRET, département, dates, vérification, suspension, capacités, compteurs ; aucune donnée personnelle) et le rôle `growth_reader` (SELECT sur la vue seulement, lecture seule forcée, 2 connexions, 10 s) avec un mot de passe aléatoire affiché une fois. Aucune table ni donnée CarAlly modifiée. Retour arrière : `carally-side/retour-arriere.sql`. Lecture du dépôt CarAlly limitée aux migrations (V-04).
