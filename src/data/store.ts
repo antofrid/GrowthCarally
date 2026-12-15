@@ -2,6 +2,7 @@ import type {
   AppUser, Category, CommercialStatus, CompanyDetail, Contact, EditableCompanyField,
   EditableEstablishmentField, FleetInfo, Interaction, NewCompany, ProspectFilters, ProspectRow,
   Segment, Settings, SavedView, ViewState, BulkPatch, Task, CollectionJob, CollectionResult, ResultFilters, ImportSummary, FieldProposal, NewResult,
+  CarallyAccount, SyncRun,
 } from './types';
 
 /** Interface commune au mode démo (navigateur) et au mode Supabase. */
@@ -50,4 +51,14 @@ export interface DataStore {
   createImportJob(label: string, rows: NewResult[]): Promise<string>;
   listProposals(): Promise<FieldProposal[]>;
   decideProposal(id: string, accept: boolean): Promise<void>;
+
+  // S04 — Synchro CarAlly (lecture seule) : miroir des comptes, passages, décisions de rapprochement.
+  listCarallyAccounts(): Promise<CarallyAccount[]>;
+  /** Compte CarAlly rapproché d'une fiche (pour la fiche prospect). */
+  getCarallyAccountForCompany(companyId: string): Promise<CarallyAccount | null>;
+  listSyncRuns(): Promise<SyncRun[]>;
+  /** Valider (fiche suggérée ou autre fiche) ou rejeter un rapprochement. */
+  decideCarallyMatch(carallyId: string, companyId: string | null, accept: boolean): Promise<void>;
+  /** Mode démo seulement : synchro simulée avec des comptes CarAlly fictifs. */
+  simulateCarallySync?(): Promise<Record<string, number>>;
 }

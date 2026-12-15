@@ -4,6 +4,7 @@ import type {
   AppUser, Category, CommercialStatus, Company, CompanyDetail, Contact, Establishment,
   EstablishmentCategory, FleetInfo, Interaction, Provenance, ProspectRow, Settings, StatusChange, Task,
   CollectionJob, CollectionResult, FieldProposal, ImportSummary, NewResult, ResultFilters, SavedView, BulkPatch,
+  CarallyAccount, SyncRun,
 } from './types';
 import { matchesFilters } from '../lib/filters';
 
@@ -239,5 +240,23 @@ export class SupabaseStore implements DataStore {
   }
   async decideProposal(id: string, accept: boolean) {
     check(await this.sb.rpc('decide_field_proposal', { p_id: id, p_accept: accept }));
+  }
+
+  async listCarallyAccounts() {
+    type Row = CarallyAccount & { companies: { legal_name: string; display_name: string | null } | null };
+    const rows = check<Row[]>(await this.sb.from('carally_accounts').select('*, companies(legal_name, display_name)')
+      .order('signed_up_at', { ascending: false }).limit(LIST_MAX));
+    return rows.map(({ companies, ...a }) => ({ ...a, company_name: companies ? companies.display_name || companies.legal_name : null }));
+  }
+  async getCarallyAccountForCompany(companyId: string) {
+    const rows = check<CarallyAccount[]>(await this.sb.from('carally_accounts').select('*').eq('company_id', companyId)
+      .in('match_status', ['auto', 'valide', 'a_verifier']).order('signed_up_at').limit(1));
+    return rows[0] ?? null;
+  }
+  async listSyncRuns() {
+    return check<SyncRun[]>(await this.sb.from('sync_runs').select('*').eq('kind', 'carally').order('started_at', { ascending: false }).limit(20));
+  }
+  async decideCarallyMatch(carallyId: string, companyId: string | null, accept: boolean) {
+    check(await this.sb.rpc('decide_carally_match', { p_carally_id: carallyId, p_company_id: companyId, p_accept: accept }));
   }
 }

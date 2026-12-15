@@ -17,3 +17,13 @@ for f in supabase/migrations/*.sql; do "${PSQL[@]}" -d growth_test -f "$f"; done
 "${PSQL[@]}" -d growth_test -t -f supabase/tests/collecte_test.sql
 "${PSQL[@]}" -d growth_test -t -f supabase/tests/site_test.sql
 "${PSQL[@]}" -d growth_test -t -f supabase/tests/scoring_test.sql
+"${PSQL[@]}" -d growth_test -t -f supabase/tests/carally_sync_test.sql >/tmp/carally_sync_test.out
+tail -1 /tmp/carally_sync_test.out
+# Script côté CarAlly (S04) : base séparée, tables CarAlly minimales et fictives.
+"${PSQL[@]}" -c "create database carally_test"
+"${PSQL[@]}" -d carally_test -f supabase/tests/carally_side_stub.sql
+"${PSQL[@]}" -d carally_test -t -f carally-side/growth_export.sql >/dev/null
+"${PSQL[@]}" -d carally_test -t -f carally-side/growth_export.sql >/dev/null   # rejouable
+"${PSQL[@]}" -d carally_test -t -f supabase/tests/carally_side_test.sql
+"${PSQL[@]}" -d carally_test -t -c "set default_transaction_read_only=off" -f carally-side/retour-arriere.sql
+"${PSQL[@]}" -d carally_test -t -c "select case when exists (select 1 from pg_roles where rolname='growth_reader') then 'retour arriere KO' else 'retour arriere OK' end"

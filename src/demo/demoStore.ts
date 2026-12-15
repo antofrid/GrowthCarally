@@ -6,6 +6,8 @@ import { normalize } from '../lib/filters';
 const norm = (s: string | null | undefined) => normalize(s ?? '');
 import { matchesFilters } from '../lib/filters';
 import { buildSeed, DEMO_VERSION, type DemoState } from './seed';
+import type { CarallyAccount } from '../data/types';
+import { isActive, isLinked, matchAccount, targetStatus } from '../lib/carally';
 
 const KEY = 'carally-growth-demo';
 
@@ -359,6 +361,99 @@ export class DemoStore implements DataStore {
     }
     return n;
   }
+
+  // S04 — Synchro CarAlly simulée (comptes fictifs, aucune connexion à CarAlly).
+  async listCarallyAccounts() {
+    return clone((this.s.carally ?? []).map((a) => {
+      const c = this.s.companies.find((x) => x.id === a.company_id);
+      return { ...a, company_name: c ? c.display_name || c.legal_name : null };
+    }).sort((a, b) => b.signed_up_at.localeCompare(a.signed_up_at)));
+  }
+  async getCarallyAccountForCompany(companyId: string) {
+    const a = (this.s.carally ?? []).find((x) => x.company_id === companyId && ['auto', 'valide', 'a_verifier'].includes(x.match_status));
+    return a ? clone(a) : null;
+  }
+  async listSyncRuns() { return clone([...(this.s.syncRuns ?? [])].sort((a, b) => b.started_at.localeCompare(a.started_at))); }
+
+  /** Effets uniques sur la fiche (historique + statut), comme carally_apply_effects. */
+  private carallyEffects(a: CarallyAccount): string[] {
+    const done: string[] = [];
+    const c = this.s.companies.find((x) => x.id === a.company_id);
+    if (!c || !isLinked(a)) return done;
+    const apply = this.s.settings.carally_sync?.apply_status ?? true;
+    const move = (step: 'inscription' | 'activation') => {
+      const cur = this.s.statuses.find((x) => x.id === c.status_id) ?? null;
+      const t = apply ? targetStatus(step, cur, this.s.statuses, c.segment) : null;
+      if (t && t.id !== c.status_id) {
+        this.s.statusHistory.push({ id: uid(), company_id: c.id, old_status_id: c.status_id, new_status_id: t.id, author_id: null, changed_at: now() });
+        c.status_id = t.id; c.updated_at = now();
+      }
+    };
+    if (!a.signup_applied_at) {
+      this.s.interactions.push({ id: uid(), company_id: c.id, kind: 'inscription_detectee', occurred_at: a.signed_up_at,
+        author_id: null, content: `Inscription détectée sur CarAlly (synchro simulée, ${a.match_method}).` });
+      move('inscription'); a.signup_applied_at = now(); done.push('inscription');
+    }
+    if (!a.activation_applied_at && isActive(a, c.segment)) {
+      this.s.interactions.push({ id: uid(), company_id: c.id, kind: 'activation_detectee', occurred_at: now(),
+        author_id: null, content: `Activité détectée sur CarAlly : ${a.requests_count} demande(s), ${a.quotes_count} devis, ${a.bookings_count} réservation(s) confirmée(s).` });
+      move('activation'); a.activation_applied_at = now(); done.push('activation');
+    }
+    return done;
+  }
+
+  async decideCarallyMatch(carallyId: string, companyId: string | null, accept: boolean) {
+    const a = (this.s.carally ?? []).find((x) => x.carally_id === carallyId);
+    if (!a) throw new Error('Compte CarAlly introuvable');
+    if (!accept) { Object.assign(a, { match_status: 'rejete', company_id: null, matched_at: now() }); this.persist(); return; }
+    if (!companyId || !this.s.companies.some((c) => c.id === companyId)) throw new Error('Fiche introuvable');
+    const same = companyId === a.company_id;
+    Object.assign(a, { company_id: companyId, match_status: 'valide', match_method: same ? a.match_method : 'manuel', matched_at: now(),
+      signup_applied_at: same ? a.signup_applied_at : null, activation_applied_at: same ? a.activation_applied_at : null });
+    this.carallyEffects(a);
+    this.persist();
+  }
+
+  async simulateCarallySync() {
+    const list = (this.s.carally ??= []);
+    const stamp = now();
+    const base = (siret: string, segment: 'repairer' | 'fleet', i: number): CarallyAccount => ({
+      carally_id: `demo-carally-${i}`, siret, siren: siret.slice(0, 9), segment, can_request: segment === 'fleet', can_repair: segment === 'repairer',
+      department: '78', signed_up_at: new Date(Date.now() - (i + 1) * 86_400_000).toISOString(), verification_status: 'pending', verified_at: null,
+      suspended: false, requests_count: 0, first_request_at: null, quotes_count: 0, first_quote_at: null, bookings_count: 0, first_booking_at: null,
+      last_activity_at: null, changed_at: stamp, company_id: null, match_method: null, match_status: 'sans_fiche', matched_at: null,
+      signup_applied_at: null, activation_applied_at: null, synced_at: stamp,
+    });
+    if (!list.length) {
+      const withSiret = (seg: 'repairer' | 'fleet') => this.s.establishments.filter((e) => e.siret && this.s.companies.find((c) => c.id === e.company_id)?.segment === seg);
+      const [r1, r2] = withSiret('repairer');
+      const [f1] = withSiret('fleet');
+      if (r1) list.push(base(r1.siret!, 'repairer', 1));
+      if (r2) list.push({ ...base(r2.siret!, 'repairer', 2), quotes_count: 1, first_quote_at: stamp, last_activity_at: stamp });
+      if (f1) list.push({ ...base(`${f1.siret!.slice(0, 9)}99999`, 'fleet', 3), requests_count: 2, first_request_at: stamp, last_activity_at: stamp });
+      list.push(base('00099999900011', 'repairer', 4));
+    } else {
+      // Passage suivant : le premier compte rapproché sans activité envoie un devis.
+      const a = list.find((x) => isLinked(x) && !x.activation_applied_at && x.segment === 'repairer');
+      if (a) Object.assign(a, { quotes_count: a.quotes_count + 1, first_quote_at: a.first_quote_at ?? stamp, last_activity_at: stamp, changed_at: stamp });
+    }
+    const stats = { lignes: list.length, rapproches_siret: 0, a_verifier: 0, inscriptions: 0, activations: 0 };
+    for (const a of list) {
+      if (['sans_fiche', 'auto', 'a_verifier'].includes(a.match_status)) {
+        const m = matchAccount(a.siret, this.s.companies, this.s.establishments, true);
+        if (m.company_id !== a.company_id) a.matched_at = stamp;
+        Object.assign(a, m);
+        if (m.match_status === 'auto') stats.rapproches_siret++; else if (m.match_status === 'a_verifier') stats.a_verifier++;
+      }
+      a.synced_at = stamp;
+      const fx = this.carallyEffects(a);
+      if (fx.includes('inscription')) stats.inscriptions++;
+      if (fx.includes('activation')) stats.activations++;
+    }
+    (this.s.syncRuns ??= []).push({ id: uid(), mode: 'dry', status: 'ok', started_at: stamp, finished_at: now(), rows_read: list.length, stats, error: null });
+    this.persist();
+    return stats;
+  }
 }
 
 const BOOL_FIELDS = new Set(['opposition_prospection', 'is_network', 'diffusible', 'is_head_office']);
@@ -368,4 +463,5 @@ function castValue(field: string, v: string | null): unknown {
   if (BOOL_FIELDS.has(field)) return v === 'true';
   if (NUM_FIELDS.has(field)) return Number(v);
   return v;
+
 }

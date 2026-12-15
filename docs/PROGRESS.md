@@ -1,6 +1,40 @@
 # Avancement
 
-## État au 15/12/2026 — Session S03 bis (notation, vues, actions groupées)
+## État au 15/12/2026 — Session S04 (synchro CarAlly en lecture seule)
+
+### Réalisé
+- **Côté CarAlly (à appliquer par Antonio, choix du 15/12)** : `carally-side/growth_export.sql` crée un schéma `growth` non exposé, la vue `growth.growth_export` (SIRET, département, dates, vérification, suspension, capacités, compteurs ; aucune donnée personnelle) et le rôle `growth_reader` (SELECT sur la vue seulement, lecture seule forcée, 2 connexions, 10 s) avec un mot de passe aléatoire affiché une fois. Aucune table ni donnée CarAlly modifiée. Retour arrière : `carally-side/retour-arriere.sql`. Lecture du dépôt CarAlly limitée aux migrations (V-04).
+- **Base Growth** (migration `20261217000001_s04_carally.sql`) : `carally_accounts` (miroir + rapprochement), `sync_runs`, `apply_carally_sync` (service_role), `decide_carally_match` (membres), `carally_apply_effects`, paramètre `carally_sync` (D-27 à D-29).
+- **Synchro** `collector/carally.ts` + `.github/workflows/synchro-carally.yml` : toutes les 2 h de 8 h à 20 h, incrémentale, disjoncteur, lancement manuel (option passage complet). Essai à blanc sur push `claude/**` (données fictives, aucune connexion). Sans secret `CARALLY_DB_URL` : ne fait rien.
+- **Écran CarAlly** (menu) : dernière synchro, filtres (rapprochés, à vérifier, sans fiche, actifs), valider / rejeter / lier à une fiche, historique des synchros ; en démo, bouton « Simuler une synchro ». Fiche : badge « Inscrit sur CarAlly le … » ou « rapprochement à vérifier ».
+- Reporté (D-30) : liens d'invitation, QR codes, paramètre `ref` à l'inscription CarAlly.
+
+### Tests effectués et résultats
+- `npm run typecheck` OK ; `npm test` 66/66 (dont 5 synchro : colonnes filtrées, curseur, pagination, plafond ; 4 rapprochement + synchro simulée) ; `npm run build` OK.
+- `npm run test:sql` : groupes existants + `carally_sync_test.sql` (5 groupes : SIRET → inscrit, SIREN → à vérifier sans toucher au statut, « Ne plus contacter » intact, correction manuelle non écrasée, activation unique, droits membre/intrus, validation, liaison manuelle conservée, rejet conservé) + script CarAlly sur une copie minimale fictive des tables CarAlly (vue, rejouable, `growth_reader` refusé sur `organizations` et `service_requests`, `authenticated` refusé sur la vue, retour arrière).
+- Lecture réelle par `psql` avec le rôle `growth_reader` sur Postgres local : pagination OK, `CREATE TABLE` refusé (lecture seule), `organizations` refusée.
+- Playwright mode démo, bureau + iPhone 13 : synchro simulée, validation d'un « à vérifier », recherche de fiche à lier, badge sur la fiche ; 0 erreur console.
+- **Non testé** : connexion réelle au pooler CarAlly avec un rôle personnalisé et écriture dans la vraie base Growth (pas d'accès depuis le cloud) : à vérifier au 1er lancement manuel.
+
+### Problèmes restants
+- Suppressions de comptes côté CarAlly non détectées (incrémental) : un passage complet manuel les remet à jour sans les supprimer.
+- Comptes CarAlly de test éventuels : visibles dans l'écran, à rejeter à la main.
+- Le schéma `growth` ajouté à la main n'est pas dans les migrations du dépôt CarAlly : à y reporter plus tard (accord requis), sinon un `supabase db diff` côté CarAlly le signalera comme écart.
+
+### Actions manuelles (Antonio), dans l'ordre
+1. Fusionner la PR.
+2. Supabase → **vérifier que le sélecteur de projet affiche GrowthCarally** (`pzzarjgqxfklxonmjflg`) → SQL Editor → coller `supabase/migrations/20261217000001_s04_carally.sql` → Run ; puis `insert into supabase_migrations.schema_migrations(version, name) values ('20261217000001', 's04_carally');`
+3. Supabase → **projet CarAlly de production** (`hworkqhsgmmmtaqmidlc`) → SQL Editor → coller `carally-side/growth_export.sql` → Run. Copier la valeur `carally_db_url` affichée ; remplacer `HOTE` par le serveur de Connect → « Session pooler » (ex. `aws-0-eu-west-3.pooler.supabase.com`).
+4. GitHub GrowthCarally → Settings → Secrets and variables → Actions → New repository secret `CARALLY_DB_URL` = cette valeur (jamais dans Vercel).
+5. GitHub → Actions → « Synchro CarAlly » → Run workflow (cocher « passage complet »), puis écran CarAlly : contrôler les « à vérifier ».
+
+### Prochaine étape
+S05 : Gmail OAuth, modèles, brouillons, séquences, simulation (aucun envoi réel sans accord) ; les statuts « Inscrit / Actif » arrêtent les campagnes (`stops_campaigns`).
+
+### Prompt de reprise
+« Session S05 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S04 livrée : synchro CarAlly en lecture seule (carally-side/growth_export.sql appliqué par Antonio, collector/carally.ts, workflow synchro-carally.yml, migration s04_carally, écran CarAlly, D-27 à D-30). Vérifie d'abord la dernière synchro réelle (sync_runs) et les comptes « à vérifier ». Ensuite : campagnes e-mail en simulation (Gmail OAuth, V-05 adresse @carally.fr). Rappel : toute migration doit être appliquée à la main dans le SQL Editor du projet GrowthCarally (vérifier le sélecteur de projet) puis enregistrée dans supabase_migrations.schema_migrations. »
+
+## Historique — Session S03 bis (notation, vues, actions groupées) : PR #8
 
 ### Constaté en production avant la session
 - Migrations S01 et S02 appliquées **à la main** dans le SQL Editor du projet GrowthCarally (`pzzarjgqxfklxonmjflg`), puis enregistrées dans `supabase_migrations.schema_migrations` : l'intégration GitHub de Supabase ne les applique pas.

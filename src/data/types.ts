@@ -152,6 +152,8 @@ export interface Settings {
   pilot_department: string;
   /** Règles de scoring par segment (absent = règles par défaut, voir lib/scoring). */
   scoring_rules?: Partial<ScoringRules>;
+  /** S04 : synchro CarAlly (absent = activée, statuts appliqués). */
+  carally_sync?: { enabled: boolean; apply_status: boolean };
 }
 
 /** Ligne de la liste Prospects (entreprise + établissement principal). */
@@ -291,4 +293,47 @@ export interface NewResult {
   display_name: string;
   city: string | null;
   payload: CollectedPayload;
+}
+
+// S04 — Synchro CarAlly (lecture seule). Aligné sur supabase/migrations/20261217000001_s04_carally.sql
+export type CarallyMatchStatus = 'sans_fiche' | 'auto' | 'a_verifier' | 'valide' | 'rejete';
+export interface CarallyAccount {
+  carally_id: string;
+  siret: string;
+  siren: string;
+  segment: Segment;
+  can_request: boolean;
+  can_repair: boolean;
+  department: string | null;
+  signed_up_at: string;
+  verification_status: string | null;
+  verified_at: string | null;
+  suspended: boolean;
+  requests_count: number;
+  first_request_at: string | null;
+  quotes_count: number;
+  first_quote_at: string | null;
+  bookings_count: number;
+  first_booking_at: string | null;
+  last_activity_at: string | null;
+  changed_at: string;
+  company_id: string | null;
+  match_method: 'siret' | 'siren' | 'manuel' | null;
+  match_status: CarallyMatchStatus;
+  matched_at: string | null;
+  signup_applied_at: string | null;
+  activation_applied_at: string | null;
+  synced_at: string;
+  /** Jointure : nom de la fiche rapprochée (affichage). */
+  company_name?: string | null;
+}
+export interface SyncRun {
+  id: string;
+  mode: 'write' | 'dry';
+  status: 'en_cours' | 'ok' | 'erreur' | 'ignore';
+  started_at: string;
+  finished_at: string | null;
+  rows_read: number;
+  stats: Record<string, number | boolean>;
+  error: string | null;
 }
