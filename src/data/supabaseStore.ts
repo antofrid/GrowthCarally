@@ -167,12 +167,28 @@ export class SupabaseStore implements DataStore {
     }
     return out;
   }
-  async importResults(ids: string[]) {
+  async importResults(ids: string[], onProgress?: (done: number, total: number) => void) {
     const total: ImportSummary = { importes: 0, nouvelles: 0, erreurs: 0, propositions: 0 };
-    // Lots de 50 : reste sous le délai maximal d'une requête (rôle authenticated).
-    for (const part of chunks(ids, 50)) {
-      const r = check<ImportSummary>(await this.sb.rpc('import_collection_results', { p_ids: part }));
+    // Lots de 25, chacun dans sa propre transaction côté base. Une coupure réseau (fréquente sur mobile)
+    // est rejouée jusqu'à 4 fois : sans risque, la fonction ignore les lignes déjà importées.
+    const parts = chunks(ids, 25);
+    let done = 0;
+    for (const part of parts) {
+      let r: ImportSummary | null = null;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          r = check<ImportSummary>(await this.sb.rpc('import_collection_results', { p_ids: part }));
+          break;
+        } catch (e) {
+          if (attempt >= 4) {
+            throw new Error(`Import interrompu après ${done} fiche(s) sur ${ids.length} (${(e as Error).message}). Relancez « Importer la sélection » : les fiches déjà importées sont ignorées.`);
+          }
+          await new Promise((res) => setTimeout(res, 1500 * 2 ** attempt));
+        }
+      }
       for (const k of Object.keys(total) as (keyof ImportSummary)[]) total[k] += r[k] ?? 0;
+      done += part.length;
+      onProgress?.(done, ids.length);
     }
     if (total.importes) await this.sb.from('audit_log').insert({ action: 'collection.import', details: total });
     return total;
