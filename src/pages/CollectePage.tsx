@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { OppositionBadge } from '../components/Badges';
 import { useStore } from '../data/context';
@@ -124,6 +124,7 @@ function ResultsView({ jobId }: { jobId: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(PAGE_ROWS);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const results = useAsync(() => store.listResults(jobId, filters), [store, jobId, JSON.stringify(filters)]);
@@ -132,6 +133,12 @@ function ResultsView({ jobId }: { jobId: string }) {
     return (results.data ?? []).filter((r) => (!sampleOnly || r.payload.verify)
       && (!q || normalize(`${r.display_name} ${r.city ?? ''} ${r.match_key}`).includes(q)));
   }, [results.data, search, sampleOnly]);
+
+  // Après un rechargement, ne garder sélectionnées que les fiches encore importables.
+  useEffect(() => {
+    const ok = new Set((results.data ?? []).filter((r) => r.status === 'a_valider' || r.status === 'erreur').map((r) => r.id));
+    setSelected((s) => { const n = new Set([...s].filter((id) => ok.has(id))); return n.size === s.size ? s : n; });
+  }, [results.data]);
 
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selectAll = () => setSelected(new Set(shown.filter((r) => !r.excluded_reason && (r.status === 'a_valider' || r.status === 'erreur')).map((r) => r.id)));
@@ -142,7 +149,7 @@ function ResultsView({ jobId }: { jobId: string }) {
     setBusy(true); setErr(null); setMsg(null);
     try {
       if (kind === 'import') {
-        const r = await store.importResults(ids);
+        const r = await store.importResults(ids, (d, t) => setProgress(`Import en cours : ${d} / ${t} — gardez l’écran allumé`));
         setMsg(`${r.importes} fiche(s) importée(s) dont ${r.nouvelles} nouvelle(s) ; ${r.propositions} proposition(s) sur des champs verrouillés ; ${r.erreurs} erreur(s).`);
       } else {
         await store.ignoreResults(ids);
@@ -150,7 +157,11 @@ function ResultsView({ jobId }: { jobId: string }) {
       }
       setSelected(new Set());
       await results.reload();
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    } catch (e) {
+      setErr((e as Error).message);
+      // Les lots déjà importés ne sont plus « à valider » : on les retire de la sélection.
+      await results.reload();
+    } finally { setBusy(false); setProgress(null); }
   }
 
   return (
@@ -178,6 +189,7 @@ function ResultsView({ jobId }: { jobId: string }) {
         <button onClick={() => void act('ignore')} disabled={busy || !selected.size}>Ignorer</button>
         <button className="primary" onClick={() => void act('import')} disabled={busy || !selected.size}>{busy ? 'Traitement…' : 'Importer la sélection'}</button>
       </div>
+      {progress && <p className="notice">{progress}</p>}
       {msg && <p className="notice">{msg}</p>}
       {(err || results.error) && <p className="error">{err ?? results.error}</p>}
       <div className="table-wrap stack-sm">

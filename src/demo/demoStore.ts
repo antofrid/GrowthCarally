@@ -234,7 +234,7 @@ export class DemoStore implements DataStore {
     p.status = accept ? 'accepte' : 'refuse';
     this.persist();
   }
-  async importResults(ids: string[]): Promise<ImportSummary> {
+  async importResults(ids: string[], onProgress?: (done: number, total: number) => void): Promise<ImportSummary> {
     const sum: ImportSummary = { importes: 0, nouvelles: 0, erreurs: 0, propositions: 0 };
     for (const r of this.s.results) {
       if (!ids.includes(r.id) || (r.status !== 'a_valider' && r.status !== 'erreur')) continue;
@@ -248,6 +248,7 @@ export class DemoStore implements DataStore {
       }
     }
     this.persist();
+    onProgress?.(ids.length, ids.length);
     return sum;
   }
 

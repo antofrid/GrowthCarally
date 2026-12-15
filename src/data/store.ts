@@ -36,7 +36,8 @@ export interface DataStore {
   requestCollection(params: { sources: string[]; segments: Segment[] }): Promise<void>;
   cancelJob(jobId: string): Promise<void>;
   listResults(jobId: string, f: ResultFilters): Promise<CollectionResult[]>;
-  importResults(ids: string[]): Promise<ImportSummary>;
+  /** Import par lots ; chaque lot est indépendant (rejouable sans doublon). */
+  importResults(ids: string[], onProgress?: (done: number, total: number) => void): Promise<ImportSummary>;
   ignoreResults(ids: string[]): Promise<void>;
   /** Import CSV : crée une tâche terminée et ses lignes d'aperçu ; renvoie l'id de la tâche. */
   createImportJob(label: string, rows: NewResult[]): Promise<string>;
