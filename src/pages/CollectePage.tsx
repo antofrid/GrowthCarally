@@ -236,7 +236,7 @@ function ResultsView({ jobId }: { jobId: string }) {
                     {r.excluded_reason && <span className="badge warn" title={r.excluded_reason}>hors cible ?</span>}
                     {r.payload.verify && <span className="badge verify" title="Échantillon à vérifier">à vérifier : {r.payload.verify}</span>}
                     <div className="muted small">
-                      {cf.siren?.v ? `SIREN ${cf.siren.v}` : 'SIREN inconnu'}{cf.naf?.v ? ` · NAF ${cf.naf.v}` : ''}
+                      {cf.siren?.v ? `SIREN ${cf.siren.v}` : ef.siret?.v ? `SIRET ${ef.siret.v}` : 'SIREN inconnu'}{cf.naf?.v ? ` · NAF ${cf.naf.v}` : ''}
                       {r.excluded_reason ? ` · ${r.excluded_reason}` : ''}
                     </div>
                   </td>
