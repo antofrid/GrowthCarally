@@ -5,7 +5,9 @@ import type {
   EstablishmentCategory, FleetInfo, Interaction, Provenance, ProspectRow, Settings, StatusChange, Task,
   CollectionJob, CollectionResult, FieldProposal, ImportSummary, NewResult, ResultFilters, SavedView, BulkPatch,
   CarallyAccount, SyncRun,
+  EmailTemplate, Campaign, CampaignRecipient, EmailMessage, Suppression, AddRecipientsSummary, SendResult, UnsubscribeResult,
 } from './types';
+import { companyLabel, parisDayStart } from '../lib/campaigns';
 import { matchesFilters } from '../lib/filters';
 
 function check<T>(r: { data: T | null; error: { message: string } | null }): T {
@@ -258,5 +260,98 @@ export class SupabaseStore implements DataStore {
   }
   async decideCarallyMatch(carallyId: string, companyId: string | null, accept: boolean) {
     check(await this.sb.rpc('decide_carally_match', { p_carally_id: carallyId, p_company_id: companyId, p_accept: accept }));
+  }
+
+  // S05 — Campagnes (simulation). Ajout et « envoi » passent par des fonctions SQL qui appliquent toutes les règles.
+  async listTemplates() { return check<EmailTemplate[]>(await this.sb.from('email_templates').select('*').order('name')); }
+  async saveTemplate(t: Parameters<DataStore['saveTemplate']>[0]) {
+    const { id, updated_at: _u, ...rest } = t;
+    if (id) { check(await this.sb.from('email_templates').update(rest).eq('id', id)); return id; }
+    return check<{ id: string }>(await this.sb.from('email_templates').insert(rest).select('id').single()).id;
+  }
+  async listCampaigns() { return check<Campaign[]>(await this.sb.from('campaigns').select('*').order('created_at', { ascending: false })); }
+  async getCampaign(id: string) { return check<Campaign | null>(await this.sb.from('campaigns').select('*').eq('id', id).maybeSingle()); }
+  async saveCampaign(c: Parameters<DataStore['saveCampaign']>[0]) {
+    const { id, created_at: _c, updated_at: _u, simulation: _s, ...rest } = c;
+    if (id) { check(await this.sb.from('campaigns').update(rest).eq('id', id)); return id; }
+    return check<{ id: string }>(await this.sb.from('campaigns').insert(rest).select('id').single()).id;
+  }
+  async setCampaignStatus(id: string, status: Campaign['status']) {
+    check(await this.sb.from('campaigns').update({ status }).eq('id', id));
+    await this.sb.from('audit_log').insert({ action: 'campaign.status', details: { id, status } });
+  }
+  async addRecipients(campaignId: string, companyIds: string[]) {
+    const total: AddRecipientsSummary = { added: 0, skipped: {} };
+    for (const part of chunks(companyIds, 500)) {
+      const r = check<AddRecipientsSummary>(await this.sb.rpc('campaign_add_recipients', { p_campaign: campaignId, p_company_ids: part }));
+      total.added += r.added;
+      for (const [k, v] of Object.entries(r.skipped)) total.skipped[k as keyof AddRecipientsSummary['skipped']] = (total.skipped[k as keyof AddRecipientsSummary['skipped']] ?? 0) + (v ?? 0);
+    }
+    return total;
+  }
+  private static recipientSelect = '*, companies(legal_name, display_name, establishments(trade_name, city, is_head_office)), contacts(full_name)' as const;
+  private static flattenRecipient(row: CampaignRecipient & {
+    companies: { legal_name: string; display_name: string | null; establishments: { trade_name: string | null; city: string | null; is_head_office: boolean }[] } | null;
+    contacts: { full_name: string | null } | null;
+  }): CampaignRecipient {
+    const { companies, contacts, ...r } = row;
+    const head = companies?.establishments.find((e) => e.is_head_office) ?? companies?.establishments[0] ?? null;
+    return { ...r, company_name: companies ? companyLabel(companies, head) : '', city: head?.city ?? null, contact_name: contacts?.full_name ?? null };
+  }
+  async listRecipients(campaignId: string) {
+    const out: CampaignRecipient[] = [];
+    for (let from = 0; from < LIST_MAX; from += PAGE) {
+      const page = check<Parameters<typeof SupabaseStore.flattenRecipient>[0][]>(await this.sb.from('campaign_recipients')
+        .select(SupabaseStore.recipientSelect).eq('campaign_id', campaignId).order('added_at').order('id').range(from, from + PAGE - 1));
+      out.push(...page.map(SupabaseStore.flattenRecipient));
+      if (page.length < PAGE) break;
+    }
+    return out;
+  }
+  async listRecipientsForCompany(companyId: string) {
+    const rows = check<(CampaignRecipient & { campaigns: { name: string } | null })[]>(await this.sb.from('campaign_recipients')
+      .select('*, campaigns(name)').eq('company_id', companyId).order('added_at', { ascending: false }));
+    return rows.map(({ campaigns, ...r }) => ({ ...r, campaign_name: campaigns?.name ?? '' }));
+  }
+  async stopRecipient(id: string, state: 'repondu' | 'arrete', reason: string) {
+    check(await this.sb.from('campaign_recipients').update({ state, stop_reason: reason.slice(0, 300) }).eq('id', id));
+  }
+  async removeRecipient(id: string) {
+    const r = check<unknown[]>(await this.sb.from('campaign_recipients').delete().eq('id', id).select('id'));
+    if (!r.length) throw new Error('Retrait impossible : un message a déjà été enregistré pour ce destinataire (utilisez « Arrêter »).');
+  }
+  async recordSend(recipientId: string, subject: string, body: string) {
+    return check<SendResult>(await this.sb.rpc('campaign_record_send', { p_recipient: recipientId, p_subject: subject, p_body: body }));
+  }
+  async simulateTime(campaignId: string, days: number) {
+    return check<number>(await this.sb.rpc('campaign_simulate_time', { p_campaign: campaignId, p_days: days }));
+  }
+  async listMessages(f: { campaignId?: string; companyId?: string }) {
+    let q = this.sb.from('email_messages').select('*').order('sent_at', { ascending: false }).limit(500);
+    if (f.campaignId) q = q.eq('campaign_id', f.campaignId);
+    if (f.companyId) q = q.eq('company_id', f.companyId);
+    return check<EmailMessage[]>(await q);
+  }
+  async countMessagesToday() {
+    const r = await this.sb.from('email_messages').select('id', { count: 'exact', head: true }).gte('sent_at', parisDayStart().toISOString());
+    if (r.error) throw new Error(r.error.message);
+    return r.count ?? 0;
+  }
+  async listSuppressions() {
+    return check<Suppression[]>(await this.sb.from('suppression_list').select('*').order('created_at', { ascending: false }).limit(LIST_MAX));
+  }
+  async addSuppression(s: Pick<Suppression, 'kind' | 'value' | 'reason' | 'note'>) {
+    const r = await this.sb.from('suppression_list').insert({ ...s, value: s.value.trim().toLowerCase() });
+    if (r.error?.code === '23505') throw new Error('Cette valeur est déjà dans la liste d’exclusion.');
+    check(r);
+  }
+  async removeSuppression(id: string) {
+    const r = check<Suppression[]>(await this.sb.from('suppression_list').delete().eq('id', id).select('*'));
+    if (!r.length) throw new Error('Seul un administrateur peut retirer une exclusion.');
+    await this.sb.from('audit_log').insert({ action: 'suppression.delete', details: { kind: r[0].kind, reason: r[0].reason } });
+  }
+  async unsubscribe(token: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(token)) return 'invalide' as UnsubscribeResult;
+    return check<UnsubscribeResult>(await this.sb.rpc('unsubscribe', { p_token: token }));
   }
 }

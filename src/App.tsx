@@ -6,8 +6,11 @@ import { CompanyPage } from './pages/CompanyPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { CollectePage } from './pages/CollectePage';
 import { CarallyPage } from './pages/CarallyPage';
+import { CampagnesPage } from './pages/CampagnesPage';
+import { CampaignPage } from './pages/CampaignPage';
+import { UnsubscribePage } from './pages/UnsubscribePage';
 
-const SOON = ['Aujourd’hui', 'Campagnes', 'Carte & tournées', 'Statistiques', 'Bibliothèque'];
+const SOON = ['Aujourd’hui', 'Carte & tournées', 'Statistiques', 'Bibliothèque'];
 
 function Layout() {
   const { user, signOut } = useApp();
@@ -18,6 +21,7 @@ function Layout() {
         <NavLink to="/prospects">Prospects</NavLink>
         <NavLink to="/collecte">Collecte</NavLink>
         <NavLink to="/carally">CarAlly</NavLink>
+        <NavLink to="/campagnes">Campagnes</NavLink>
         {SOON.map((s) => <span key={s} className="soon" title="Prévu dans une prochaine session">{s}</span>)}
         <NavLink to="/parametres">Paramètres</NavLink>
         <div className="sidebar-foot">
@@ -43,12 +47,15 @@ export function App() {
     <AppProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="desinscription" element={<UnsubscribePage />} />
           <Route element={<Gate />}>
             <Route index element={<Navigate to="/prospects" replace />} />
             <Route path="prospects" element={<ProspectsPage />} />
             <Route path="prospects/:id" element={<CompanyPage />} />
             <Route path="collecte" element={<CollectePage />} />
             <Route path="carally" element={<CarallyPage />} />
+            <Route path="campagnes" element={<CampagnesPage />} />
+            <Route path="campagnes/:id" element={<CampaignPage />} />
             <Route path="parametres" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/prospects" replace />} />
           </Route>

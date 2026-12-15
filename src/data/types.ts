@@ -337,3 +337,97 @@ export interface SyncRun {
   stats: Record<string, number | boolean>;
   error: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// S05 — Campagnes e-mail (simulation). Voir supabase/migrations/20261218000001_s05_campagnes.sql
+// ---------------------------------------------------------------------------
+export interface EmailTemplate {
+  id: string;
+  /** null = utilisable pour les deux segments. */
+  segment: Segment | null;
+  name: string;
+  subject: string;
+  body: string;
+  active: boolean;
+  updated_at: string;
+}
+
+/** Étape d'une séquence : jour relatif au 1er envoi (J0, J7, J15…) et modèle utilisé. */
+export interface CampaignStep { day: number; template_id: string }
+export type CampaignStatus = 'brouillon' | 'active' | 'en_pause' | 'terminee';
+
+export interface Campaign {
+  id: string;
+  name: string;
+  segment: Segment;
+  steps: CampaignStep[];
+  status: CampaignStatus;
+  /** Toujours vrai en S05 : aucun envoi réel possible (contrainte en base). */
+  simulation: boolean;
+  /** Plafond propre à la campagne (null = plafond global des paramètres). */
+  daily_cap: number | null;
+  sender_name: string;
+  signup_url: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type RecipientState = 'actif' | 'termine' | 'repondu' | 'arrete';
+
+export interface CampaignRecipient {
+  id: string;
+  campaign_id: string;
+  company_id: string;
+  contact_id: string | null;
+  email: string;
+  /** Index (base 0) de la prochaine étape à envoyer. */
+  next_step: number;
+  next_due_at: string | null;
+  state: RecipientState;
+  stop_reason: string | null;
+  /** Instantané : opposition SIRENE (badge seulement, V-03). */
+  opposition: boolean;
+  unsubscribe_token: string;
+  added_at: string;
+  last_sent_at: string | null;
+  /** Jointure : nom affiché et ville de la fiche. */
+  company_name?: string;
+  city?: string | null;
+  contact_name?: string | null;
+}
+
+export interface EmailMessage {
+  id: string;
+  campaign_id: string;
+  recipient_id: string;
+  company_id: string;
+  step: number;
+  to_email: string;
+  subject: string;
+  body: string;
+  mode: 'simulation' | 'reel';
+  status: 'simule' | 'a_envoyer' | 'envoye' | 'erreur';
+  sent_at: string;
+  created_by: string | null;
+}
+
+export type SuppressionKind = 'email' | 'domaine' | 'siren';
+export type SuppressionReason = 'desinscription' | 'opposition' | 'invalide' | 'demande_suppression' | 'manuel';
+export interface Suppression {
+  id: string;
+  kind: SuppressionKind;
+  value: string;
+  reason: SuppressionReason;
+  note: string | null;
+  created_at: string;
+}
+
+/** Résultat de l'ajout de destinataires : nombre ajouté et nombre écarté par motif. */
+export interface AddRecipientsSummary {
+  added: number;
+  skipped: Partial<Record<SkipReason, number>>;
+}
+export type SkipReason = 'deja' | 'sans_email' | 'archive' | 'statut' | 'exclusion' | 'autre_segment';
+
+export type SendResult = { ok: true; message_id: string } | { ok: false; reason: string };
+export type UnsubscribeResult = 'ok' | 'deja' | 'simulation' | 'invalide';

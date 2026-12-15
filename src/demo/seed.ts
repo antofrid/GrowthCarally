@@ -4,6 +4,7 @@ import type {
   AppUser, Category, CommercialStatus, Company, Contact, Establishment, EstablishmentCategory,
   FleetInfo, Interaction, Provenance, Segment, Settings, StatusChange, Task,
   CollectionJob, CollectionResult, FieldProposal, PayloadField, SavedView, CarallyAccount, SyncRun,
+  EmailTemplate, Campaign, CampaignRecipient, EmailMessage, Suppression,
 } from '../data/types';
 
 export interface DemoState {
@@ -27,6 +28,12 @@ export interface DemoState {
   proposals: (FieldProposal & { status: 'a_valider' | 'accepte' | 'refuse' })[];
   carally?: CarallyAccount[];
   syncRuns?: SyncRun[];
+  // S05 (créés à la première utilisation)
+  templates?: EmailTemplate[];
+  campaigns?: Campaign[];
+  recipients?: CampaignRecipient[];
+  messages?: EmailMessage[];
+  suppressions?: Suppression[];
 }
 
 export const DEMO_VERSION = 4;

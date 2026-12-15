@@ -1,3 +1,4 @@
+import { RECIPIENT_STATE_LABELS } from '../lib/campaigns';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { LevelBadge, OppositionBadge } from '../components/Badges';
@@ -29,6 +30,10 @@ export function CompanyPage() {
     return { statuses, categories, users, settings };
   }, [store]);
   const carally = useAsync(() => store.getCarallyAccountForCompany(id), [store, id]);
+  const campaigns = useAsync(async () => {
+    const [recipients, messages] = await Promise.all([store.listRecipientsForCompany(id), store.listMessages({ companyId: id })]);
+    return { recipients, messages };
+  }, [store, id]);
   const [err, setErr] = useState<string | null>(null);
 
   const run = (fn: () => Promise<void>) => fn().then(() => detail.reload()).catch((e: Error) => setErr(e.message));
@@ -110,6 +115,25 @@ export function CompanyPage() {
         <Contacts d={d} onAdd={(input) => run(() => store.addContact(input))} />
         {c.segment === 'fleet' && <Fleet d={d} onSave={(f) => run(() => store.saveFleetInfo(f))} />}
         <Tasks d={d} users={refs.data?.users ?? []} onAdd={(t) => run(() => store.addTask(t))} onToggle={(tid, done) => run(() => store.setTaskDone(tid, done))} />
+        {!!campaigns.data?.recipients.length && (
+          <div className="card">
+            <h2>Campagnes</h2>
+            <ul className="score-lines">
+              {campaigns.data.recipients.map((r) => (
+                <li key={r.id}>
+                  <span><Link to={`/campagnes/${r.campaign_id}`}>{r.campaign_name}</Link> · <code>{r.email}</code>
+                    {r.stop_reason && <div className="muted small">{r.stop_reason}</div>}</span>
+                  <strong>{RECIPIENT_STATE_LABELS[r.state]}</strong>
+                </li>
+              ))}
+            </ul>
+            {campaigns.data.messages.length > 0 && (
+              <details><summary>{campaigns.data.messages.length} message(s) enregistré(s){campaigns.data.messages.every((m) => m.mode === 'simulation') ? ' en simulation (non envoyés)' : ''}</summary>
+                {campaigns.data.messages.map((m) => <div key={m.id}><div className="muted small">{fmt(m.sent_at)} · {m.subject}</div><pre className="email-body">{m.body}</pre></div>)}
+              </details>
+            )}
+          </div>
+        )}
         <div className="card wide">
           <h2>Historique</h2>
           <InteractionForm onAdd={(kind, content) => run(() => store.addInteraction({ company_id: c.id, kind, content, occurred_at: new Date().toISOString() }))} />

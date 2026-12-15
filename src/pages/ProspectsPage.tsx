@@ -1,3 +1,4 @@
+import { SKIP_LABELS, SKIP_REASONS } from '../lib/campaigns';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { OppositionBadge } from '../components/Badges';
@@ -45,8 +46,8 @@ export function ProspectsPage() {
     opposition: v.opposition, contact: v.contact, includeArchived: v.includeArchived,
   };
   const refs = useAsync(async () => {
-    const [statuses, categories, users, settings] = await Promise.all([store.listStatuses(segment), store.listCategories(segment), store.listUsers(), store.getSettings()]);
-    return { statuses, categories, users, settings };
+    const [statuses, categories, users, settings, campaigns] = await Promise.all([store.listStatuses(segment), store.listCategories(segment), store.listUsers(), store.getSettings(), store.listCampaigns().catch(() => [])]);
+    return { statuses, categories, users, settings, campaigns: campaigns.filter((c) => c.segment === segment && c.status !== 'terminee') };
   }, [store, segment]);
   const views = useAsync(() => store.listViews(segment), [store, segment]);
   const rows = useAsync(() => store.listProspects(filters), [store, JSON.stringify(filters)]);
@@ -97,6 +98,19 @@ export function ProspectsPage() {
   async function deleteView(view: SavedView) {
     if (!window.confirm(`Supprimer la vue « ${view.name} » ? Les prospects ne sont pas modifiés.`)) return;
     try { await store.deleteView(view.id); await views.reload(); setViewId(''); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+  }
+
+  async function addToCampaign(campaignId: string) {
+    const ids = [...selected];
+    const name = refs.data?.campaigns.find((c) => c.id === campaignId)?.name ?? '';
+    setBusy(`Ajout à « ${name} »…`); setMsg(null);
+    try {
+      const r = await store.addRecipients(campaignId, ids);
+      const skipped = SKIP_REASONS.filter((k) => r.skipped[k]).map((k) => `${r.skipped[k]} ${SKIP_LABELS[k]}`).join(', ');
+      setMsg({ ok: true, text: `${r.added} fiche(s) ajoutée(s) à « ${name} »${skipped ? ` ; écartées : ${skipped}` : ''}.` });
+      setSelected(new Set());
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+    finally { setBusy(null); }
   }
 
   async function bulk(patch: BulkPatch, label: string) {
@@ -206,6 +220,12 @@ export function ProspectsPage() {
             <option value="">Attribuer le suivi…</option>
             {refs.data.users.filter((u) => u.active).map((u) => <option key={u.user_id} value={u.user_id}>{u.display_name}</option>)}
             <option value="-">Personne</option>
+          </select>
+          <select value="" disabled={!!busy} aria-label="Ajouter à une campagne"
+            onChange={(e) => { const id = e.target.value; if (id) void addToCampaign(id); }}>
+            <option value="">Ajouter à une campagne…</option>
+            {refs.data.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {!refs.data.campaigns.length && <option value="" disabled>Aucune campagne (menu Campagnes)</option>}
           </select>
           {v.includeArchived
             ? <button disabled={!!busy} onClick={() => void bulk({ archived: false }, 'Désarchiver')}>Désarchiver</button>

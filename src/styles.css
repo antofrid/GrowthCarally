@@ -164,3 +164,8 @@ th.sel, td.sel { width: 2rem; }
   .prospect-table td.c-city { grid-column: 2 / -1; font-size: .9rem; color: var(--muted); }
   .prospect-table td.c-status { grid-column: 2 / -1; }
 }
+/* S05 — Campagnes (simulation) */
+.email-body { white-space: pre-wrap; font-family: inherit; font-size: .9rem; background: #fafbfd; border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; margin: .4rem 0 0; overflow-wrap: anywhere; }
+.preview { background: #fff; border: 1px solid #c7d2fe; border-radius: 8px; padding: .75rem; }
+.preview textarea, .card textarea { width: 100%; font: inherit; }
+.campaign-meta { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; } .campaign-meta > span { flex: 1 1 16rem; }

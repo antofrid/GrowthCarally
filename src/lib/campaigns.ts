@@ -1,0 +1,163 @@
+// S05 — Campagnes e-mail : règles pures partagées par le mode démo, l'écran et les tests.
+// Les mêmes règles sont appliquées côté base (supabase/migrations/20261218000001_s05_campagnes.sql).
+import type {
+  Campaign, CampaignRecipient, CampaignStatus, CommercialStatus, Company, Contact, Establishment, EmailTemplate,
+  RecipientState, SkipReason, Suppression,
+} from '../data/types';
+
+export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
+  brouillon: 'Brouillon', active: 'Active', en_pause: 'En pause (arrêt immédiat)', terminee: 'Terminée',
+};
+export const RECIPIENT_STATE_LABELS: Record<RecipientState, string> = {
+  actif: 'En séquence', termine: 'Séquence terminée', repondu: 'A répondu', arrete: 'Arrêté',
+};
+export const SKIP_LABELS: Record<SkipReason, string> = {
+  deja: 'déjà dans la campagne', sans_email: 'sans e-mail', archive: 'archivée',
+  statut: 'statut qui arrête les campagnes', exclusion: 'liste d’exclusion', autre_segment: 'autre segment',
+};
+
+/** Variables disponibles dans les modèles : {{nom}}. */
+export const TEMPLATE_VARIABLES: Record<string, string> = {
+  entreprise: 'Nom de l’entreprise (enseigne, sinon raison sociale)',
+  ville: 'Ville de l’établissement principal',
+  salutation: '« Bonjour Prénom Nom, » si un contact est connu, sinon « Bonjour, »',
+  expediteur: 'Nom de l’expéditeur (campagne)',
+  lien_inscription: 'Lien d’inscription CarAlly (campagne)',
+};
+
+const PERSONAL_DOMAINS = new Set(['gmail.com', 'hotmail.com', 'hotmail.fr', 'outlook.com', 'outlook.fr', 'live.fr', 'yahoo.fr', 'yahoo.com',
+  'orange.fr', 'wanadoo.fr', 'free.fr', 'sfr.fr', 'laposte.net', 'icloud.com', 'neuf.fr', 'bbox.fr', 'aol.com', 'gmx.fr']);
+
+const EMAIL_RE = /^[^\s@<>()",;]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+export const cleanEmail = (e: string | null | undefined) => {
+  const v = (e ?? '').trim().toLowerCase();
+  return EMAIL_RE.test(v) ? v : null;
+};
+export const emailDomain = (e: string) => e.slice(e.lastIndexOf('@') + 1);
+export const isPersonalEmail = (e: string) => PERSONAL_DOMAINS.has(emailDomain(e));
+
+/** Adresse retenue : contact sans opposition (le plus ancien), sinon siège, sinon un autre établissement. */
+export function pickEmail(contacts: Contact[], establishments: Establishment[]): { email: string; contact_id: string | null; contact_name: string | null } | null {
+  const c = [...contacts].filter((x) => !x.opposition && cleanEmail(x.email)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+  if (c) return { email: cleanEmail(c.email)!, contact_id: c.id, contact_name: c.full_name };
+  const e = [...establishments].sort((a, b) => Number(b.is_head_office) - Number(a.is_head_office)).find((x) => cleanEmail(x.email));
+  return e ? { email: cleanEmail(e.email)!, contact_id: null, contact_name: null } : null;
+}
+
+/** Exclusion qui touche cette adresse ou cette entreprise (adresse, domaine, SIREN). */
+export function findSuppression(list: Suppression[], email: string | null, siren: string | null): Suppression | undefined {
+  const dom = email ? emailDomain(email) : null;
+  return list.find((s) => (s.kind === 'email' && s.value === email) || (s.kind === 'domaine' && s.value === dom) || (s.kind === 'siren' && !!siren && s.value === siren));
+}
+
+/** Motif qui empêche (ou arrête) l'envoi à une fiche, ou null si elle reste éligible. */
+export function blockReason(company: Company, status: CommercialStatus | undefined, suppressed: Suppression | undefined): string | null {
+  if (company.archived_at) return 'Fiche archivée';
+  if (status?.stops_campaigns) return `Statut : ${status.label}`;
+  if (suppressed) return `Exclusion (${suppressed.kind === 'email' ? 'adresse' : suppressed.kind}) : ${suppressed.reason}`;
+  return null;
+}
+
+export interface RenderVars {
+  entreprise: string;
+  ville: string;
+  salutation: string;
+  expediteur: string;
+  lien_inscription: string;
+}
+
+/** Nom affiché d'une fiche : enseigne de l'établissement, sinon nom d'usage, sinon raison sociale. */
+export const companyLabel = (company: Pick<Company, 'display_name' | 'legal_name'>, establishment?: Pick<Establishment, 'trade_name'> | null) =>
+  (establishment?.trade_name || company.display_name || company.legal_name).trim();
+
+export function buildVars(r: Pick<CampaignRecipient, 'company_name' | 'city' | 'contact_name'>, campaign: Pick<Campaign, 'sender_name' | 'signup_url'>): RenderVars {
+  const name = (r.contact_name ?? '').trim();
+  return {
+    entreprise: (r.company_name ?? '').trim(),
+    ville: r.city ?? '',
+    salutation: name ? `Bonjour ${name},` : 'Bonjour,',
+    expediteur: campaign.sender_name,
+    lien_inscription: campaign.signup_url,
+  };
+}
+
+/** Variables inconnues ou vides d'un texte : bloquent la validation de l'envoi. */
+export function checkTemplate(text: string, vars?: Partial<RenderVars>): { unknown: string[]; empty: string[] } {
+  const names = [...text.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/gi)].map((m) => m[1].toLowerCase());
+  const unknown = [...new Set(names.filter((n) => !(n in TEMPLATE_VARIABLES)))];
+  const empty = vars ? [...new Set(names.filter((n) => n in TEMPLATE_VARIABLES && !String(vars[n as keyof RenderVars] ?? '').trim()))] : [];
+  return { unknown, empty };
+}
+
+export function renderText(text: string, vars: RenderVars): string {
+  return text.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (all, n: string) => {
+    const k = n.toLowerCase() as keyof RenderVars;
+    return k in vars ? vars[k] : all;
+  });
+}
+
+/** Pied de message ajouté d'office (non modifiable) : identité, origine des données, désinscription. */
+export function footer(campaign: Pick<Campaign, 'sender_name'>, unsubscribeUrl: string): string {
+  return [
+    '--',
+    `${campaign.sender_name} · CarAlly (carally.fr)`,
+    'Vous recevez ce message à votre adresse professionnelle, issue de sources publiques (registre SIRENE, site de votre entreprise).',
+    `Pour ne plus recevoir de messages de CarAlly : ${unsubscribeUrl}`,
+  ].join('\n');
+}
+
+export const unsubscribeUrl = (origin: string, token: string) => `${origin.replace(/\/$/, '')}/desinscription?t=${encodeURIComponent(token)}`;
+
+export interface RenderedEmail { subject: string; body: string; problems: string[] }
+
+export function renderEmail(template: Pick<EmailTemplate, 'subject' | 'body'>, vars: RenderVars, campaign: Pick<Campaign, 'sender_name'>, unsubUrl: string): RenderedEmail {
+  const problems: string[] = [];
+  for (const part of [template.subject, template.body]) {
+    const { unknown, empty } = checkTemplate(part, vars);
+    unknown.forEach((u) => problems.push(`Variable inconnue : {{${u}}}`));
+    empty.forEach((u) => problems.push(`Variable vide pour ce destinataire : {{${u}}}`));
+  }
+  const subject = renderText(template.subject, vars).replace(/\s+/g, ' ').trim();
+  if (!subject) problems.push('Objet vide');
+  if (subject.length > 200) problems.push('Objet trop long (200 caractères au plus)');
+  const body = `${renderText(template.body, vars).trim()}\n\n${footer(campaign, unsubUrl)}`;
+  return { subject, body, problems: [...new Set(problems)] };
+}
+
+const DAY_MS = 86_400_000;
+
+/** Après l'envoi de l'étape `step` : prochaine étape et date, ou fin de séquence. */
+export function afterSend(steps: Campaign['steps'], step: number, sentAt: Date): Pick<CampaignRecipient, 'next_step' | 'next_due_at' | 'state'> {
+  const next = steps[step + 1];
+  if (!next) return { next_step: step + 1, next_due_at: null, state: 'termine' };
+  const gap = Math.max(0, next.day - (steps[step]?.day ?? 0));
+  return { next_step: step + 1, next_due_at: new Date(sentAt.getTime() + gap * DAY_MS).toISOString(), state: 'actif' };
+}
+
+export const isDue = (r: Pick<CampaignRecipient, 'state' | 'next_due_at'>, now = new Date()) =>
+  r.state === 'actif' && !!r.next_due_at && new Date(r.next_due_at).getTime() <= now.getTime();
+
+/** Début du jour courant à Paris (plafond quotidien). */
+export function parisDayStart(now = new Date()): Date {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    .formatToParts(now).reduce<Record<string, string>>((a, p) => ({ ...a, [p.type]: p.value }), {});
+  const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  const offset = asUtc - Math.floor(now.getTime() / 1000) * 1000;
+  return new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day) - offset);
+}
+
+/** Étapes valides : jours croissants à partir de J0, modèle renseigné. */
+export function checkSteps(steps: Campaign['steps'], templates: EmailTemplate[]): string[] {
+  const p: string[] = [];
+  if (!steps.length) p.push('Ajoutez au moins une étape.');
+  if (steps.length > 6) p.push('6 étapes au plus.');
+  if (steps[0] && steps[0].day !== 0) p.push('La première étape doit être J0.');
+  steps.forEach((s, i) => {
+    if (!Number.isInteger(s.day) || s.day < 0 || s.day > 90) p.push(`Étape ${i + 1} : jour entre 0 et 90.`);
+    if (i > 0 && s.day <= steps[i - 1].day) p.push(`Étape ${i + 1} : le jour doit être après l’étape précédente.`);
+    if (!templates.some((t) => t.id === s.template_id)) p.push(`Étape ${i + 1} : choisissez un modèle.`);
+  });
+  return p;
+}
+
+export const SKIP_REASONS: SkipReason[] = ['deja', 'autre_segment', 'archive', 'statut', 'exclusion', 'sans_email'];
