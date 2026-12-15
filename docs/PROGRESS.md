@@ -28,8 +28,8 @@ S01 est en production (growth.carally.fr, Vercel Pro ; Supabase Free `pzzarjgqxf
 
 ### Actions manuelles (Antonio)
 1. Relire et fusionner la PR S02 (la migration s'applique automatiquement sur Supabase).
-2. Lancer la 1re collecte : écran Collecte → « Demander une collecte » (exécutée à 7 h ou 13 h), ou GitHub → Actions → Collecte → Run workflow (immédiat).
-3. Vérifier l'aperçu, importer, contrôler une dizaine de fiches (règle 10 : valider avant toute extension au-delà du 78).
+2. La 1re collecte réelle part automatiquement à la fusion (push sur `main` modifiant `collector/`). Ensuite : écran Collecte → « Demander une collecte » (exécutée à 7 h ou 13 h), ou GitHub → Actions → Collecte → Run workflow (immédiat).
+3. Écran Collecte → filtre « Échantillon à vérifier » (14 fiches choisies par type de règle) : contrôler, puis importer (règle 10 : valider avant toute extension au-delà du 78).
 
 ### Prochaine étape
 Vérifier la 1re collecte réelle et l'import, puis S03 : enrichissement par lecture ciblée des sites (page contact / mentions légales), scoring par règles, vues enregistrées et actions groupées.
