@@ -71,6 +71,9 @@ export function osmToRecord(el: OsmElement, at: string): CollectedRecord | null 
 
 export async function fetchOverpass(stats: Stats): Promise<OsmElement[]> {
   const errors: string[] = [];
+  // Serveurs publics instables : 3 tours sur tous les serveurs, 45 s d'attente entre deux tours.
+  for (let round = 0; round < 3; round++) {
+  if (round) await new Promise((r) => setTimeout(r, 45000));
   for (const server of OVERPASS_SERVERS) {
     try {
       stats.apiCalls.osm = (stats.apiCalls.osm ?? 0) + 1;
@@ -83,10 +86,11 @@ export async function fetchOverpass(stats: Stats): Promise<OsmElement[]> {
       stats.notes.push(`Overpass : ${new URL(server).host}`);
       return data.elements ?? [];
     } catch (e) {
-      errors.push(`${new URL(server).host} : ${e instanceof Error ? e.message : String(e)}`);
+      errors.push(`${new URL(server).host} : ${(e instanceof Error ? e.message : String(e)).slice(0, 60)}`);
     }
   }
-  throw new Error(`Overpass indisponible (${errors.join(' ; ')})`);
+  }
+  throw new Error(`Overpass indisponible après 3 tours (${errors.slice(-OVERPASS_SERVERS.length).join(' ; ')})`);
 }
 
 function sireneNames(r: CollectedRecord): string[] {
