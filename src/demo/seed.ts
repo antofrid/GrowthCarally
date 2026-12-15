@@ -3,6 +3,7 @@
 import type {
   AppUser, Category, CommercialStatus, Company, Contact, Establishment, EstablishmentCategory,
   FleetInfo, Interaction, Provenance, Segment, Settings, StatusChange, Task,
+  CollectionJob, CollectionResult, FieldProposal, PayloadField,
 } from '../data/types';
 
 export interface DemoState {
@@ -20,9 +21,12 @@ export interface DemoState {
   interactions: Interaction[];
   statusHistory: StatusChange[];
   tasks: Task[];
+  jobs: CollectionJob[];
+  results: CollectionResult[];
+  proposals: (FieldProposal & { status: 'a_valider' | 'accepte' | 'refuse' })[];
 }
 
-export const DEMO_VERSION = 2;
+export const DEMO_VERSION = 3;
 export const DEMO_ADMIN_ID = 'demo-user-antonio';
 export const DEMO_MEMBER_ID = 'demo-user-associe';
 
@@ -80,7 +84,10 @@ export function buildSeed(now = new Date()): DemoState {
   const s: DemoState = {
     version: DEMO_VERSION, users, categories, statuses, settings, companies: [], establishments: [],
     establishmentCategories: [], contacts: [], fleet: [], provenance: [], interactions: [], statusHistory: [], tasks: [],
+    jobs: [], results: [], proposals: [],
   };
+
+  buildDemoCollection(s, now);
 
   const add = (segment: Segment, name: string, i: number) => {
     const [city, cp, lat, lon] = towns[i % towns.length];
@@ -147,4 +154,40 @@ export function buildSeed(now = new Date()): DemoState {
   repairerNames.forEach((nm, i) => add('repairer', nm, i));
   fleetNames.forEach((nm, i) => add('fleet', nm, i));
   return s;
+}
+
+/** Collecte fictive (mode démo) : une tâche terminée et quelques fiches d'aperçu. */
+export function buildDemoCollection(s: DemoState, now = new Date()) {
+  const at = now.toISOString();
+  const jobId = 'job-demo-0001';
+  s.jobs.push({
+    id: jobId, kind: 'collecte', label: 'Collecte fictive (démo)', params: { sources: ['sirene', 'osm'], segments: ['repairer', 'fleet'] },
+    state: 'terminee', counters: { total: 5, excluded: 1, opposition: 1, pct: { phone: '50 %' } }, error: null,
+    started_at: at, finished_at: at, created_at: at,
+  });
+  const F = (v: string | null, src: 'sirene' | 'osm' = 'sirene'): PayloadField => ({ v, src, lvl: v === null ? 'inconnu' : src === 'osm' ? 'declare' : 'verifie', at });
+  const rows: [string, string, string, string, Segment, string, string | null, string | null, boolean][] = [
+    // nom, siren, siret, ville/cp, segment, catégorie, téléphone OSM, exclusion, opposition
+    ['CARROSSERIE DES ÉTANGS (FICTIF)', '000900001', '00090000100011', 'Versailles|78000', 'repairer', 'Carrosserie', '+33 1 00 00 00 01', null, false],
+    ['GARAGE DU PLATEAU DÉMO', '000900002', '00090000200011', 'Poissy|78300', 'repairer', 'Garage mécanique généraliste', null, null, true],
+    ['PNEUS DE LA FORÊT (TEST)', '000900003', '00090000300011', 'Rambouillet|78120', 'repairer', 'Pneumatiques', '+33 1 00 00 00 03', null, false],
+    ['LAVAGE ÉCLAIR EXEMPLE', '000900004', '00090000400011', 'Plaisir|78370', 'repairer', 'Garage mécanique généraliste', null, 'Station de lavage (hors cible probable)', false],
+    ['TRANSPORTS DU VAL (FICTIF)', '000900005', '00090000500011', 'Trappes|78190', 'fleet', 'Transport et logistique', null, null, false],
+  ];
+  rows.forEach(([name, siren, siret, town, segment, cat, phone, excl, opp], i) => {
+    const [city, cp] = town.split('|');
+    const est: Record<string, PayloadField> = { siret: F(siret), city: F(city), postal_code: F(cp), department: F('78') };
+    if (phone) est.phone = F(phone, 'osm');
+    s.results.push({
+      id: `res-demo-${i + 1}`, job_id: jobId, match_key: `siret:${siret}`, segment, display_name: name, city,
+      sources: phone ? ['sirene', 'osm'] : ['sirene'], action: 'nouveau', excluded_reason: excl, status: 'a_valider', company_id: null, message: null,
+      payload: {
+        company: { fields: { siren: F(siren), legal_name: F(name), naf: F(segment === 'repairer' ? '45.20A' : '49.41A'), opposition_prospection: F(opp ? 'true' : 'false') } },
+        establishment: { osm_ref: phone ? `node/90000${i}` : undefined, fields: est },
+        categories: [{ label: cat, confidence: 'deduit', source: 'regle:naf' }],
+        osm_match: phone ? 'nom+proximite' : null,
+        verify: i === 0 ? 'Rapprochement OSM par nom + proximité' : i === 3 ? 'Exclusion automatique' : null,
+      },
+    });
+  });
 }

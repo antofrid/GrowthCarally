@@ -1,5 +1,9 @@
 import type { DataStore } from '../data/store';
-import type { Company, Establishment, Provenance, Settings } from '../data/types';
+import type {
+  CollectionResult, Company, Establishment, ImportSummary, NewResult, PayloadField, Provenance, ResultFilters, Segment, Settings,
+} from '../data/types';
+import { normalize } from '../lib/filters';
+const norm = (s: string | null | undefined) => normalize(s ?? '');
 import { matchesFilters } from '../lib/filters';
 import { buildSeed, DEMO_VERSION, type DemoState } from './seed';
 
@@ -177,4 +181,157 @@ export class DemoStore implements DataStore {
     if (i >= 0) this.s.fleet[i] = f; else this.s.fleet.push(f);
     this.persist();
   }
+
+  // --- S02 : collecte (mode démo, même logique que la fonction SQL import_collection_results) ---
+  async listJobs() { return clone([...this.s.jobs].sort((a, b) => b.created_at.localeCompare(a.created_at))); }
+  async requestCollection(params: { sources: string[]; segments: Segment[] }) {
+    if (this.s.jobs.some((j) => j.kind === 'collecte' && (j.state === 'en_attente' || j.state === 'en_cours'))) {
+      throw new Error('Une collecte est déjà en attente ou en cours.');
+    }
+    this.s.jobs.push({ id: uid(), kind: 'collecte', label: 'Demandée depuis l’application', params, state: 'en_attente',
+      counters: {}, error: null, started_at: null, finished_at: null, created_at: now() });
+    this.persist();
+  }
+  async cancelJob(jobId: string) {
+    const j = this.s.jobs.find((x) => x.id === jobId && x.state === 'en_attente');
+    if (j) { j.state = 'annulee'; this.persist(); }
+  }
+  async listResults(jobId: string, f: ResultFilters) {
+    return clone(this.s.results.filter((r) => r.job_id === jobId && (!f.status || r.status === f.status)
+      && (!f.segment || r.segment === f.segment) && (!f.hideExcluded || !r.excluded_reason))
+      .sort((a, b) => a.display_name.localeCompare(b.display_name, 'fr')));
+  }
+  async ignoreResults(ids: string[]) {
+    for (const r of this.s.results) if (ids.includes(r.id)) r.status = 'ignore';
+    this.persist();
+  }
+  async createImportJob(label: string, rows: NewResult[]) {
+    const jobId = uid();
+    this.s.jobs.push({ id: jobId, kind: 'import_csv', label, params: {}, state: 'terminee', counters: { total: rows.length },
+      error: null, started_at: now(), finished_at: now(), created_at: now() });
+    for (const r of rows) {
+      this.s.results.push({ ...r, id: uid(), job_id: jobId, sources: ['import'], action: 'nouveau', excluded_reason: null,
+        status: 'a_valider', company_id: null, message: null });
+    }
+    this.persist();
+    return jobId;
+  }
+  async listProposals() {
+    return clone(this.s.proposals.filter((p) => p.status === 'a_valider').map((p) => {
+      const c = this.s.companies.find((x) => x.id === p.company_id);
+      return { ...p, company_name: c?.display_name || c?.legal_name };
+    }));
+  }
+  async decideProposal(id: string, accept: boolean) {
+    const p = this.s.proposals.find((x) => x.id === id && x.status === 'a_valider');
+    if (!p) throw new Error('Proposition introuvable ou déjà traitée');
+    if (accept) {
+      const target = p.entity_type === 'company' ? this.s.companies.find((c) => c.id === p.entity_id) : this.s.establishments.find((e) => e.id === p.entity_id);
+      if (target) (target as unknown as Record<string, unknown>)[p.field] = castValue(p.field, p.value);
+      const prov = this.s.provenance.find((x) => x.entity_id === p.entity_id && x.field === p.field);
+      if (prov) Object.assign(prov, { value: p.value, source: p.source, source_url: p.source_url, level: p.level, collected_at: p.collected_at, manual_lock: false });
+    }
+    p.status = accept ? 'accepte' : 'refuse';
+    this.persist();
+  }
+  async importResults(ids: string[]): Promise<ImportSummary> {
+    const sum: ImportSummary = { importes: 0, nouvelles: 0, erreurs: 0, propositions: 0 };
+    for (const r of this.s.results) {
+      if (!ids.includes(r.id) || (r.status !== 'a_valider' && r.status !== 'erreur')) continue;
+      try {
+        const res = this.importOne(r);
+        Object.assign(r, { status: 'importe', company_id: res.companyId, message: res.proposals ? `${res.proposals} proposition(s) sur des champs verrouillés` : null });
+        sum.importes++; if (res.created) sum.nouvelles++; sum.propositions += res.proposals;
+      } catch (e) {
+        Object.assign(r, { status: 'erreur', message: (e as Error).message });
+        sum.erreurs++;
+      }
+    }
+    this.persist();
+    return sum;
+  }
+
+  private importOne(r: CollectionResult) {
+    const cf = r.payload.company?.fields ?? {};
+    const ef = r.payload.establishment?.fields ?? {};
+    const siren = cf.siren?.v ?? null; const siret = ef.siret?.v ?? null; const osm = r.payload.establishment?.osm_ref ?? null;
+    let est = (siret && this.s.establishments.find((e) => e.siret === siret)) || (osm && this.s.establishments.find((e) => e.osm_ref === osm)) || undefined;
+    let company = est ? this.s.companies.find((c) => c.id === est!.company_id) : undefined;
+    if (!company && siren) company = this.s.companies.find((c) => c.siren === siren);
+    if (!company && !siren && !siret && !osm) {
+      const name = norm(cf.legal_name?.v); const cp = ef.postal_code?.v ?? null;
+      company = this.s.companies.find((c) => norm(c.legal_name) === name
+        && this.s.establishments.some((e) => e.company_id === c.id && (e.postal_code ?? null) === cp));
+      if (company) est = this.s.establishments.find((e) => e.company_id === company!.id && (e.postal_code ?? null) === cp);
+    }
+    if (!est && company && !siret && !osm) {
+      const cid = company.id;
+      est = this.s.establishments.filter((e) => e.company_id === cid).sort((a, b) => Number(b.is_head_office) - Number(a.is_head_office))[0];
+    }
+    if (est && siren && company && !company.siren && this.s.companies.some((c) => c.siren === siren && c.id !== company!.id)) {
+      throw new Error(`Doublon : la fiche OpenStreetMap existe à part de l'entreprise SIREN ${siren} (fusion manuelle)`);
+    }
+    let created = false;
+    if (!company) {
+      const status = this.s.statuses.filter((x) => x.segment === r.segment && x.active).sort((a, b) => a.sort_order - b.sort_order)[0];
+      company = {
+        id: uid(), segment: r.segment, siren, legal_name: cf.legal_name?.v ?? r.display_name, display_name: null, legal_form: null, naf: null,
+        headcount_range: null, founded_on: null, admin_state: null, is_network: null, opposition_prospection: false,
+        status_id: status?.id ?? null, priority: null, owner_id: null, score: null, is_demo: true, archived_at: null, created_at: now(), updated_at: now(),
+      };
+      this.s.companies.push(company);
+      if (company.status_id) this.s.statusHistory.push({ id: uid(), company_id: company.id, old_status_id: null, new_status_id: company.status_id, author_id: this.me(), changed_at: now() });
+      created = true;
+    }
+    if (!est) {
+      est = {
+        id: uid(), company_id: company.id, siret, trade_name: null, address: null, postal_code: null, city: null, department: null,
+        lat: null, lon: null, diffusible: true, is_head_office: false, phone: null, email: null, website: null, osm_ref: osm,
+      };
+      this.s.establishments.push(est);
+    } else if (osm && !est.osm_ref) est.osm_ref = osm;
+    let proposals = this.applyFields('company', company as unknown as Record<string, unknown>, company.id, cf);
+    proposals += this.applyFields('establishment', est as unknown as Record<string, unknown>, company.id, ef);
+    for (const c of r.payload.categories ?? []) {
+      const cat = this.s.categories.find((x) => x.segment === r.segment && x.label === c.label && x.active);
+      if (cat && !this.s.establishmentCategories.some((x) => x.establishment_id === est!.id && x.category_id === cat.id)) {
+        this.s.establishmentCategories.push({ establishment_id: est.id, category_id: cat.id, confidence: c.confidence, source: c.source });
+      }
+    }
+    return { companyId: company.id, created, proposals };
+  }
+
+  private applyFields(entity_type: 'company' | 'establishment', target: Record<string, unknown>, companyId: string, fields: Record<string, PayloadField>) {
+    let n = 0;
+    for (const [field, f] of Object.entries(fields)) {
+      if (f.v === null || f.v === undefined) continue;
+      const id = target.id as string;
+      const prov = this.s.provenance.find((p) => p.entity_id === id && p.field === field);
+      if (prov?.manual_lock) {
+        const refused = this.s.proposals.some((p) => p.entity_id === id && p.field === field && p.status === 'refuse' && p.value === f.v);
+        if (prov.value !== f.v && !refused) {
+          const pending = this.s.proposals.find((p) => p.entity_id === id && p.field === field && p.source === f.src && p.status === 'a_valider');
+          const rec = { company_id: companyId, entity_type, entity_id: id, field, value: f.v, current_value: prov.value,
+            source: f.src, source_url: f.url ?? null, level: f.lvl, collected_at: f.at ?? now(), status: 'a_valider' as const };
+          if (pending) Object.assign(pending, rec); else this.s.proposals.push({ id: uid(), ...rec });
+          n++;
+        }
+        continue;
+      }
+      target[field] = castValue(field, f.v);
+      const rec: Provenance = { id: prov?.id ?? uid(), entity_type, entity_id: id, field, value: f.v, source: f.src,
+        source_url: f.url ?? null, level: f.lvl, collected_at: f.at ?? now(), manual_lock: false };
+      if (prov) Object.assign(prov, rec); else this.s.provenance.push(rec);
+    }
+    return n;
+  }
+}
+
+const BOOL_FIELDS = new Set(['opposition_prospection', 'is_network', 'diffusible', 'is_head_office']);
+const NUM_FIELDS = new Set(['lat', 'lon', 'establishments_count']);
+function castValue(field: string, v: string | null): unknown {
+  if (v === null) return null;
+  if (BOOL_FIELDS.has(field)) return v === 'true';
+  if (NUM_FIELDS.has(field)) return Number(v);
+  return v;
 }

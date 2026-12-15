@@ -37,6 +37,7 @@ Postgres (Supabase). Toutes les tables : `id uuid`, `created_at`, `updated_at`, 
 - `tags`, `company_tags`, `saved_views` (filtres jsonb)
 
 ## Collecte
+> **S02 (15/12/2026)** : implémenté dans `supabase/migrations/20261216000001_s02_collecte.sql` : `collection_jobs`, `collection_results` (aperçu, payload jsonb avec provenance par champ), `field_proposals`, `api_usage`, `job_logs`, `establishments.osm_ref`, fonctions `import_collection_results`, `decide_field_proposal`, `purge_collection`. `source_cache` non créé (inutile : la collecte complète prend 2 min).
 - `collection_jobs` : zone(s), catégories, sources, état (`brouillon|en_attente|en_cours|en_pause|annulée|terminée|erreur`), progression, curseur de reprise, compteurs, quotas consommés
 - `collection_results` (aperçu avant import, purgé après import ou 30 jours)
 - `source_cache` : clé de requête hachée, réponse réduite (champs utiles), expire_le (30 j)

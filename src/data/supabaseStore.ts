@@ -3,6 +3,7 @@ import type { DataStore } from './store';
 import type {
   AppUser, Category, CommercialStatus, Company, CompanyDetail, Contact, Establishment,
   EstablishmentCategory, FleetInfo, Interaction, Provenance, ProspectRow, Settings, StatusChange, Task,
+  CollectionJob, CollectionResult, FieldProposal, ImportSummary, NewResult, ResultFilters,
 } from './types';
 import { matchesFilters } from '../lib/filters';
 
@@ -11,7 +12,9 @@ function check<T>(r: { data: T | null; error: { message: string } | null }): T {
   return r.data as T;
 }
 
-const LIST_LIMIT = 1000;
+const PAGE = 1000;
+const LIST_MAX = 10000;
+const chunks = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, (i + 1) * n));
 
 /** Mode réel : accès via la clé anon + session utilisateur ; la sécurité repose sur la RLS. */
 export class SupabaseStore implements DataStore {
@@ -53,15 +56,21 @@ export class SupabaseStore implements DataStore {
   }
 
   async listProspects(f: Parameters<DataStore['listProspects']>[0]) {
-    let q = this.sb.from('companies')
-      .select('*, establishments(*, establishment_categories(category_id))')
-      .eq('segment', f.segment).order('legal_name').limit(LIST_LIMIT);
-    if (!f.includeArchived) q = q.is('archived_at', null);
-    if (f.statusId) q = q.eq('status_id', f.statusId);
-    if (f.opposition === 'only') q = q.eq('opposition_prospection', true);
-    if (f.opposition === 'hide') q = q.eq('opposition_prospection', false);
     type Row = Company & { establishments: (Establishment & { establishment_categories: { category_id: string }[] })[] };
-    const data = check<Row[]>(await q);
+    const data: Row[] = [];
+    // Chargement par pages de 1 000 (limite PostgREST), jusqu'à 10 000 fiches.
+    for (let from = 0; from < LIST_MAX; from += PAGE) {
+      let q = this.sb.from('companies')
+        .select('*, establishments(*, establishment_categories(category_id))')
+        .eq('segment', f.segment).order('legal_name').order('id').range(from, from + PAGE - 1);
+      if (!f.includeArchived) q = q.is('archived_at', null);
+      if (f.statusId) q = q.eq('status_id', f.statusId);
+      if (f.opposition === 'only') q = q.eq('opposition_prospection', true);
+      if (f.opposition === 'hide') q = q.eq('opposition_prospection', false);
+      const page = check<Row[]>(await q);
+      data.push(...page);
+      if (page.length < PAGE) break;
+    }
     const rows: ProspectRow[] = data.map(({ establishments, ...company }) => {
       const head = establishments.find((e) => e.is_head_office) ?? establishments[0] ?? null;
       const categoryIds = establishments.flatMap((e) => e.establishment_categories.map((x) => x.category_id));
@@ -132,4 +141,60 @@ export class SupabaseStore implements DataStore {
     check(await this.sb.from('tasks').update({ done_at: done ? new Date().toISOString() : null }).eq('id', taskId));
   }
   async saveFleetInfo(f: Parameters<DataStore['saveFleetInfo']>[0]) { check(await this.sb.from('fleet_info').upsert(f)); }
+
+  // --- S02 : collecte -------------------------------------------------------
+  async listJobs() {
+    return check<CollectionJob[]>(await this.sb.from('collection_jobs').select('*').order('created_at', { ascending: false }).limit(30));
+  }
+  async requestCollection(params: { sources: string[]; segments: ('repairer' | 'fleet')[] }) {
+    const pending = check<unknown[]>(await this.sb.from('collection_jobs').select('id').in('state', ['en_attente', 'en_cours']).eq('kind', 'collecte'));
+    if (pending.length) throw new Error('Une collecte est déjà en attente ou en cours.');
+    check(await this.sb.from('collection_jobs').insert({ kind: 'collecte', label: 'Demandée depuis l’application', state: 'en_attente', params }));
+  }
+  async cancelJob(jobId: string) {
+    check(await this.sb.from('collection_jobs').update({ state: 'annulee' }).eq('id', jobId).eq('state', 'en_attente'));
+  }
+  async listResults(jobId: string, f: ResultFilters) {
+    const out: CollectionResult[] = [];
+    for (let from = 0; from < LIST_MAX; from += PAGE) {
+      let q = this.sb.from('collection_results').select('*').eq('job_id', jobId).order('display_name').order('id').range(from, from + PAGE - 1);
+      if (f.status) q = q.eq('status', f.status);
+      if (f.segment) q = q.eq('segment', f.segment);
+      if (f.hideExcluded) q = q.is('excluded_reason', null);
+      const page = check<CollectionResult[]>(await q);
+      out.push(...page);
+      if (page.length < PAGE) break;
+    }
+    return out;
+  }
+  async importResults(ids: string[]) {
+    const total: ImportSummary = { importes: 0, nouvelles: 0, erreurs: 0, propositions: 0 };
+    // Lots de 50 : reste sous le délai maximal d'une requête (rôle authenticated).
+    for (const part of chunks(ids, 50)) {
+      const r = check<ImportSummary>(await this.sb.rpc('import_collection_results', { p_ids: part }));
+      for (const k of Object.keys(total) as (keyof ImportSummary)[]) total[k] += r[k] ?? 0;
+    }
+    if (total.importes) await this.sb.from('audit_log').insert({ action: 'collection.import', details: total });
+    return total;
+  }
+  async ignoreResults(ids: string[]) {
+    for (const part of chunks(ids, 150)) check(await this.sb.from('collection_results').update({ status: 'ignore' }).in('id', part));
+  }
+  async createImportJob(label: string, rows: NewResult[]) {
+    const job = check<{ id: string }>(await this.sb.from('collection_jobs').insert({
+      kind: 'import_csv', label, state: 'terminee', finished_at: new Date().toISOString(), counters: { total: rows.length },
+    }).select('id').single());
+    for (const part of chunks(rows, 200)) {
+      check(await this.sb.from('collection_results').upsert(part.map((r) => ({ ...r, job_id: job.id, sources: ['import'] })), { onConflict: 'job_id,match_key' }));
+    }
+    return job.id;
+  }
+  async listProposals() {
+    type Row = FieldProposal & { companies: { legal_name: string; display_name: string | null } | null };
+    const rows = check<Row[]>(await this.sb.from('field_proposals').select('*, companies(legal_name, display_name)').eq('status', 'a_valider').order('collected_at', { ascending: false }).limit(500));
+    return rows.map(({ companies, ...p }) => ({ ...p, company_name: companies?.display_name || companies?.legal_name }));
+  }
+  async decideProposal(id: string, accept: boolean) {
+    check(await this.sb.rpc('decide_field_proposal', { p_id: id, p_accept: accept }));
+  }
 }
