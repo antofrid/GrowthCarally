@@ -22,7 +22,7 @@ on:
     - cron: "0 6,12 * * *"   # 7 h et 13 h (heure de Paris en hiver)
   push:
     branches: ["claude/**", "main"]
-    paths: ["collector/**", ".github/workflows/collecte.yml"]
+    paths: ["collector/**", "!collector/carally.ts", "!collector/carally.test.ts", ".github/workflows/collecte.yml"]
 permissions:
   contents: read
 concurrency:
