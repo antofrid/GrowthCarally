@@ -24,3 +24,20 @@ describe('SupabaseStore.importResults', () => {
     vi.useRealTimers();
   });
 });
+
+describe('SupabaseStore.bulkUpdate', () => {
+  it('met à jour par lots de 150 et journalise', async () => {
+    const updates: { patch: Record<string, unknown>; ids: string[] }[] = [];
+    const audit: unknown[] = [];
+    const sb = {
+      from: (t: string) => t === 'audit_log'
+        ? { insert: async (x: unknown) => { audit.push(x); return { error: null }; } }
+        : { update: (patch: Record<string, unknown>) => ({ in: (_c: string, ids: string[]) => ({ select: async () => { updates.push({ patch, ids }); return { data: ids.map((id) => ({ id })), error: null }; } }) }) },
+    } as unknown as SupabaseClient;
+    const n = await new SupabaseStore(sb).bulkUpdate(Array.from({ length: 320 }, (_, i) => `c${i}`), { status_id: 's1' });
+    expect(n).toBe(320);
+    expect(updates.map((u) => u.ids.length)).toEqual([150, 150, 20]);
+    expect(updates[0].patch).toEqual({ status_id: 's1' });
+    expect(audit).toHaveLength(1);
+  });
+});

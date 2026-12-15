@@ -1,6 +1,41 @@
 # Avancement
 
-## État au 15/12/2026 — Session S03 (enrichissement des coordonnées) : PR #6
+## État au 15/12/2026 — Session S03 bis (notation, vues, actions groupées)
+
+### Constaté en production avant la session
+- Migrations S01 et S02 appliquées **à la main** dans le SQL Editor du projet GrowthCarally (`pzzarjgqxfklxonmjflg`), puis enregistrées dans `supabase_migrations.schema_migrations` : l'intégration GitHub de Supabase ne les applique pas.
+- Import S02 réalisé : ~3 650 prospects du 78 au statut « À qualifier ».
+- Enrichissement S03 réel importé : **122 fiches** complétées (téléphone, e-mail, site).
+
+### Réalisé
+- `src/lib/scoring.ts` : règles éditables (coordonnée connue, catégorie, tranche d'effectif INSEE, réseau, opposition, ancienneté, code postal), score = somme des règles actives vérifiées, détail par règle (D-24, D-25).
+- Prospects : colonne Score (couleur fort/moyen/faible), tri (score, nom, ville, modifiés récemment), filtre « Score min. », **vues enregistrées** (enregistrer, mettre à jour, supprimer), **sélection + actions groupées** (statut, suivi, archiver/désarchiver, exporter la sélection) (D-26). Liste en cartes sur iPhone.
+- Fiche : carte « Score » avec le détail des points ; tranche d'effectif lisible.
+- Paramètres : éditeur « Règles du score » par segment (points, activer, renommer, supprimer, ajouter, règles par défaut) ; admin seulement.
+- `saveSetting` passe en upsert (la clé `scoring_rules` n'existe pas en base au départ). **Aucune migration.**
+
+### Tests effectués et résultats
+- `npm run typecheck` OK ; `npm test` 57/57 (dont scoring, actions groupées et vues en démo, lots de 150 côté Supabase) ; `npm run build` OK.
+- `npm run test:sql` : groupes existants + `scoring_test.sql` (upsert `scoring_rules` admin, refus membre, vue partagée, mise à jour groupée → 1 ligne d'historique par fiche).
+- Playwright mode démo, bureau + iPhone 13 : tri par score, filtre + vue enregistrée rechargée, statut groupé sur 2 fiches, détail du score, modification d'une règle répercutée sur la liste ; 0 erreur console.
+- **Non testé** sur la vraie base (pas d'accès depuis le cloud) : à vérifier par Antonio après fusion.
+
+### Problèmes restants
+- Le score n'est pas stocké en base (D-24) : suffisant pour trier/filtrer dans l'application, à revoir pour les campagnes (S05).
+- Pas encore d'étiquettes (tags) ni de priorité dans les actions groupées.
+
+### Actions manuelles (Antonio)
+1. Fusionner la PR ; aucune migration à appliquer.
+2. Paramètres → Règles du score : ajuster les points, puis « Enregistrer les règles » (sinon les règles par défaut s'appliquent).
+3. Prospects : trier par score, filtrer, « Enregistrer la vue » (ex. « Garages à appeler » : avec téléphone, score ≥ 50).
+
+### Prochaine étape
+S04 : synchronisation CarAlly en lecture seule (Q-04 : vue `growth_export` + rôle dédié côté CarAlly, accord requis).
+
+### Prompt de reprise
+« Session S04 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S03 bis livrée : score calculé dans le navigateur à partir de settings.scoring_rules (src/lib/scoring.ts, D-24/D-25), vues enregistrées et actions groupées (D-26), sans migration. Vérifie d'abord sur la vraie base qu'une vue s'enregistre et qu'une action groupée écrit l'historique. Ensuite : synchro CarAlly en lecture seule (Q-04, V-04 : lecture ciblée du schéma CarAlly, aucune modification sans accord). Rappel : toute migration doit être appliquée à la main dans le SQL Editor du projet GrowthCarally (vérifier le sélecteur de projet) puis enregistrée dans supabase_migrations.schema_migrations. »
+
+## Historique — Session S03 (enrichissement des coordonnées) : PR #6
 
 ### Rappel S02 (constaté en production)
 - L'intégration GitHub de Supabase **n'applique pas** les migrations (suite « queued », 0 exécution). S01 et S02 ont été appliquées **à la main** par Antonio dans le SQL Editor du projet **GrowthCarally** (`pzzarjgqxfklxonmjflg`, pas carally-production), puis enregistrées dans `supabase_migrations.schema_migrations`.
@@ -27,8 +62,8 @@
 1. Après fusion, l'enrichissement réel part tout seul (environ 15 min) : écran Collecte → « Enrichissement sites web » → Voir l'aperçu → contrôler les « à vérifier » → Importer.
 2. Pas de migration à appliquer pour S03.
 
-### Prochaine étape
-S03 bis : scoring par règles éditables, vues enregistrées, actions groupées. Puis S04 (synchro CarAlly en lecture).
+### Prochaine étape (alors)
+S03 bis : scoring, vues enregistrées, actions groupées (fait, voir plus haut).
 
 ### Prompt de reprise
 « Session S03 bis CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S03 livrée : enrichissement des coordonnées par les sites web (collector/web.ts, site.ts, D-22), sans migration. Vérifie le dernier enrichissement réel (collection_jobs, sources site) et l'import. Ensuite : scoring par règles éditables, vues enregistrées, actions groupées. Rappel : toute migration doit être appliquée à la main dans le SQL Editor du projet GrowthCarally puis enregistrée dans supabase_migrations.schema_migrations. »

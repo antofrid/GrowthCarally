@@ -1,4 +1,5 @@
 // Types alignés sur supabase/migrations/20261215000001_s01_crm.sql
+import type { ScoringRules } from '../lib/scoring';
 export type Segment = 'repairer' | 'fleet';
 export type Level = 'verifie' | 'declare' | 'estime' | 'deduit' | 'inconnu';
 export type Source = 'sirene' | 'osm' | 'site' | 'import' | 'manuel' | 'carally' | 'demo';
@@ -149,6 +150,8 @@ export interface Settings {
   email_simulation_mode: boolean;
   carally_sync_frequency: string;
   pilot_department: string;
+  /** Règles de scoring par segment (absent = règles par défaut, voir lib/scoring). */
+  scoring_rules?: Partial<ScoringRules>;
 }
 
 /** Ligne de la liste Prospects (entreprise + établissement principal). */
@@ -169,6 +172,33 @@ export interface ProspectFilters {
   contact?: 'all' | 'phone' | 'email' | 'none';
   includeArchived?: boolean;
 }
+
+export type ProspectSort = 'score' | 'name' | 'city' | 'updated';
+
+/** Filtres, tri et score minimum d'une vue enregistrée (table saved_views, colonne filters). */
+export interface ViewState {
+  search?: string;
+  statusId?: string;
+  categoryId?: string;
+  city?: string;
+  opposition?: ProspectFilters['opposition'];
+  contact?: ProspectFilters['contact'];
+  includeArchived?: boolean;
+  minScore?: number | null;
+  sort?: ProspectSort;
+}
+
+export interface SavedView {
+  id: string;
+  name: string;
+  segment: Segment | null;
+  filters: ViewState;
+  owner_id: string | null;
+  shared: boolean;
+}
+
+/** Action groupée sur plusieurs prospects. */
+export interface BulkPatch { status_id?: string | null; owner_id?: string | null; archived?: boolean }
 
 export interface CompanyDetail {
   company: Company;

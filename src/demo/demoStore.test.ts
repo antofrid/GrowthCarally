@@ -99,3 +99,41 @@ describe('DemoStore · collecte', () => {
     await expect(store.requestCollection({ sources: ['sirene'], segments: ['repairer'] })).rejects.toThrow(/déjà/);
   });
 });
+
+describe('DemoStore — S03 bis', () => {
+  it('action groupée : statut (avec historique), suivi, archivage', async () => {
+    const rows = (await store.listProspects({ segment: 'repairer' })).slice(0, 3);
+    const ids = rows.map((r) => r.company.id);
+    const target = (await store.listStatuses('repairer')).find((s) => s.label === 'À contacter')!;
+    expect(await store.bulkUpdate(ids, { status_id: target.id })).toBe(3);
+    for (const id of ids) {
+      const d = (await store.getCompany(id))!;
+      expect(d.company.status_id).toBe(target.id);
+    }
+    await store.bulkUpdate(ids, { owner_id: DEMO_MEMBER_ID });
+    expect((await store.getCompany(ids[0]))!.company.owner_id).toBe(DEMO_MEMBER_ID);
+    await store.bulkUpdate(ids, { archived: true });
+    const visible = await store.listProspects({ segment: 'repairer' });
+    expect(visible.some((r) => ids.includes(r.company.id))).toBe(false);
+    await store.bulkUpdate(ids, { archived: false });
+    expect((await store.listProspects({ segment: 'repairer' })).length).toBe(visible.length + 3);
+  });
+
+  it('vues enregistrées : création, mise à jour, suppression, par segment', async () => {
+    const id = await store.saveView({ name: 'Garages à appeler', segment: 'repairer', filters: { contact: 'phone', minScore: 40, sort: 'score' } });
+    expect((await store.listViews('repairer')).map((v) => v.name)).toEqual(['Garages à appeler']);
+    expect(await store.listViews('fleet')).toEqual([]);
+    await store.saveView({ id, name: 'Garages à appeler', segment: 'repairer', filters: { minScore: 60 } });
+    expect((await store.listViews('repairer'))[0].filters).toEqual({ minScore: 60 });
+    await store.deleteView(id);
+    expect(await store.listViews('repairer')).toEqual([]);
+  });
+
+  it('règles de score : réservées à l’administrateur', async () => {
+    user = DEMO_MEMBER_ID;
+    await expect(store.saveSetting('scoring_rules', { repairer: [] })).rejects.toThrow(/administrateur/);
+    user = DEMO_ADMIN_ID;
+    await store.saveSetting('scoring_rules', { repairer: [] });
+    expect((await store.getSettings()).scoring_rules).toEqual({ repairer: [] });
+  });
+});

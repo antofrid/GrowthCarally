@@ -127,3 +127,40 @@ tr.selected td { background: #f3f6ff; }
   .only-sm { display: block; }
   .contact-links a { display: inline-block; padding: .25rem 0; }
 }
+/* S03 bis — score, vues enregistrées, actions groupées */
+.ok { color: #166534; }
+.score { display: inline-block; min-width: 2.2rem; text-align: center; font-weight: 600; padding: .1rem .45rem; border-radius: 999px; font-size: .85rem; }
+.score-high { background: #dcfce7; color: #166534; }
+.score-mid { background: #fef9c3; color: #854d0e; }
+.score-low { background: #f1f2f4; color: #6b7280; }
+.views-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .25rem 0 .5rem; }
+.filters input.narrow { width: 7.5rem; }
+th.sel, td.sel { width: 2rem; }
+.bulk-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: .5rem .75rem; margin-bottom: .5rem; }
+.score-lines { list-style: none; padding: 0; margin: 0; }
+.score-lines li { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem 0; border-bottom: 1px solid var(--line); }
+.rule-row { display: grid; grid-template-columns: auto 1fr 5rem auto; gap: .4rem; align-items: center; padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.rule-row.inactive { opacity: .55; }
+.rule-row input[type=number] { width: 5rem; }
+@media (max-width: 760px) {
+  .views-bar select { flex: 1 1 100%; }
+  .filters > * { flex: 1 1 45%; }
+  .bulk-bar { top: 0; }
+  .bulk-bar select { flex: 1 1 45%; }
+  .rule-row { grid-template-columns: auto 1fr 4.5rem; }
+  .rule-row .rule-cond { grid-column: 1 / 3; grid-row: 2; }
+  .rule-row button { grid-column: 3; grid-row: 2; justify-self: end; }
+  /* Liste des prospects en cartes : case, nom + score sur la 1re ligne, ville et statut dessous. */
+  .prospect-table thead tr { display: flex; align-items: center; gap: .5rem; }
+  .prospect-table thead th:not(.sel) { display: none; }
+  .prospect-table thead th.sel::after { content: "Tout sélectionner"; font-weight: normal; color: var(--muted); font-size: .85rem; margin-left: .4rem; }
+  .prospect-table thead th.sel { width: auto; display: flex; align-items: center; }
+  .prospect-table tbody tr { display: grid; grid-template-columns: 2rem 1fr auto; column-gap: .5rem; padding: .6rem .5rem; border-bottom: 1px solid var(--line); }
+  .prospect-table tbody td { display: block; border: none; padding: .1rem 0; }
+  .prospect-table tbody td.hide-sm { display: none; }
+  .prospect-table td.sel { grid-row: 1 / span 3; }
+  .prospect-table td.c-name { grid-column: 2; grid-row: 1; }
+  .prospect-table td.c-score { grid-column: 3; grid-row: 1; }
+  .prospect-table td.c-city { grid-column: 2 / -1; font-size: .9rem; color: var(--muted); }
+  .prospect-table td.c-status { grid-column: 2 / -1; }
+}

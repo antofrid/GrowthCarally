@@ -3,7 +3,7 @@ import type { DataStore } from './store';
 import type {
   AppUser, Category, CommercialStatus, Company, CompanyDetail, Contact, Establishment,
   EstablishmentCategory, FleetInfo, Interaction, Provenance, ProspectRow, Settings, StatusChange, Task,
-  CollectionJob, CollectionResult, FieldProposal, ImportSummary, NewResult, ResultFilters,
+  CollectionJob, CollectionResult, FieldProposal, ImportSummary, NewResult, ResultFilters, SavedView, BulkPatch,
 } from './types';
 import { matchesFilters } from '../lib/filters';
 
@@ -50,8 +50,10 @@ export class SupabaseStore implements DataStore {
     return Object.fromEntries(rows.map((r) => [r.key, r.value])) as unknown as Settings;
   }
   async saveSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
-    const rows = check<unknown[]>(await this.sb.from('settings').update({ value }).eq('key', key).select('key'));
-    if (rows.length === 0) throw new Error('Seul un administrateur peut modifier les paramètres.');
+    // upsert : une clé ajoutée après S01 (ex. scoring_rules) n'existe pas encore en base.
+    const r = await this.sb.from('settings').upsert({ key, value }, { onConflict: 'key' }).select('key');
+    if (r.error && /row-level security/i.test(r.error.message)) throw new Error('Seul un administrateur peut modifier les paramètres.');
+    if (check<unknown[]>(r).length === 0) throw new Error('Seul un administrateur peut modifier les paramètres.');
     await this.sb.from('audit_log').insert({ action: 'settings.update', details: { key, value } });
   }
 
@@ -141,6 +143,31 @@ export class SupabaseStore implements DataStore {
     check(await this.sb.from('tasks').update({ done_at: done ? new Date().toISOString() : null }).eq('id', taskId));
   }
   async saveFleetInfo(f: Parameters<DataStore['saveFleetInfo']>[0]) { check(await this.sb.from('fleet_info').upsert(f)); }
+  async bulkUpdate(companyIds: string[], patch: BulkPatch, onProgress?: (done: number, total: number) => void) {
+    const upd: Record<string, unknown> = {};
+    if ('status_id' in patch) upd.status_id = patch.status_id; // historique écrit par le déclencheur, fiche par fiche
+    if ('owner_id' in patch) upd.owner_id = patch.owner_id;
+    if ('archived' in patch) upd.archived_at = patch.archived ? new Date().toISOString() : null;
+    if (!Object.keys(upd).length || !companyIds.length) return 0;
+    let n = 0;
+    for (const part of chunks(companyIds, 150)) {
+      n += check<unknown[]>(await this.sb.from('companies').update(upd).in('id', part).select('id')).length;
+      onProgress?.(Math.min(n, companyIds.length), companyIds.length);
+    }
+    await this.sb.from('audit_log').insert({ action: 'companies.bulk_update', details: { count: n, patch } });
+    return n;
+  }
+
+  // --- S03 bis : vues enregistrées ----------------------------------------------
+  async listViews(segment: 'repairer' | 'fleet') {
+    return check<SavedView[]>(await this.sb.from('saved_views').select('id,name,segment,filters,owner_id,shared').eq('segment', segment).order('name'));
+  }
+  async saveView(v: Parameters<DataStore['saveView']>[0]) {
+    const row = { name: v.name.trim(), segment: v.segment, filters: v.filters };
+    if (v.id) { check(await this.sb.from('saved_views').update(row).eq('id', v.id)); return v.id; }
+    return check<{ id: string }>(await this.sb.from('saved_views').insert(row).select('id').single()).id;
+  }
+  async deleteView(id: string) { check(await this.sb.from('saved_views').delete().eq('id', id)); }
 
   // --- S02 : collecte -------------------------------------------------------
   async listJobs() {
