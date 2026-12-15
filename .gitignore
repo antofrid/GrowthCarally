@@ -6,10 +6,11 @@ dist/
 *.log
 .DS_Store
 # Données prospects, exports et sauvegardes : jamais dans Git
-data/
-exports/
-backups/
+/data/
+/exports/
+/backups/
 *.csv
 *.xlsx
 *.dump
 *.sql.gz
+*.tsbuildinfo

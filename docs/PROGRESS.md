@@ -1,31 +1,35 @@
 # Avancement
 
-## État au 14/12/2026 — Session S00 terminée (en attente de validation)
+## État au 15/12/2026 — Session S01 (fondations + CRM) : PR ouverte, en attente de revue
 
-### Réalisé
-- Étude de faisabilité : comparaison de 3 architectures, recommandation hybride gratuite (docs/PROJECT.md).
-- Vérification des offres : Vercel Hobby (usage non commercial uniquement), Supabase Free (2 projets, 500 Mo, pause 7 j, pas de sauvegarde ; Pro = projet supplémentaire ~10 $/mois), API Recherche d'entreprises (7 appels/s, Licence Ouverte 2.0).
-- Test réel sur 33 entreprises des Yvelines via l'API Recherche d'entreprises (docs/S00-FEASIBILITY.md).
-- Modèle de données initial (docs/DATABASE.md), décisions et questions (docs/DECISIONS.md), règles projet (CLAUDE.md).
+### Réalisé (S01)
+- Projet Vite 8 + React 19 + TypeScript (SPA statique), `vercel.json` (réécriture SPA, `noindex`, en-têtes de sécurité).
+- Schéma Supabase CRM : `supabase/migrations/20261215000001_s01_crm.sql` (18 tables, RLS partout, déclencheurs historique des statuts / verrou manuel / `updated_at`, référentiels initiaux : 14 catégories, 16 statuts, 6 paramètres). Guide de mise en service : `supabase/README.md`.
+- Authentification 2 utilisateurs (e-mail + mot de passe, liste blanche `app_users`, rôles admin/membre) ; mode démo sans Supabase.
+- Écrans : **Prospects** (bascule Réparateurs/Professionnels, recherche sans accents, filtres statut/catégorie/ville/opposition/archivés, création, export CSV protégé contre l'injection de formules) ; **Fiche** (entreprise, établissement, provenance par champ avec niveau/source/date, correction manuelle verrouillée, statut, responsable, archivage, contacts, flotte « estimée », tâches/relances, historique notes + statuts) ; **Paramètres** (catégories, statuts, garde-fous, utilisateurs, réinitialisation démo).
+- Données de test 100 % fictives : 12 réparateurs + 10 professionnels dans les Yvelines.
+- CI GitHub Actions : typage, tests, build, tests SQL.
 
 ### Tests effectués et résultats
-- API Recherche d'entreprises : OK. SIRET 100 %, adresse 100 %, GPS 100 %, téléphone/e-mail/site 0 % (non fournis par la source).
-- Overpass (OpenStreetMap) : **échec** (serveurs publics indisponibles lors du test). Non mesuré.
-- Enrichissement par sites web : non testé.
+- `npm run typecheck` : OK. `npm test` : 19/19 (verrou manuel, CSV, filtres, magasin démo : historique, droits admin, SIREN, archivage).
+- `npm run test:sql` (Postgres 16 local, `auth.uid()` simulé) : 7 groupes OK — membre lit/écrit, membre ne modifie pas les paramètres ni l'historique, verrou manuel bloque une collecte, admin modifie les paramètres, compte non autorisé ne voit rien, anonyme refusé.
+- Parcours navigateur (Playwright, mode démo, bureau + iPhone) : connexion, liste, recherche, bascule, création, correction, statut, note, tâche, paramètres ; 0 erreur console.
+- **Non testé** : le mode Supabase réel (`src/data/supabaseStore.ts`) — aucun projet Supabase n'existe encore.
 
-### Problèmes restants
-- Taux de coordonnées (téléphone, e-mail) inconnu → c'est le principal risque de valeur ; mesure en S02.
-- Forte proportion d'entreprises en opposition à la diffusion commerciale → validation juridique (Q-03).
-- La branche `main` n'existe pas encore (dépôt vide) : la PR S00 nécessite de créer `main`.
-
-### Réponses d'Antonio (15/12/2026)
-- Q-01 à Q-05 répondues (voir DECISIONS V-01 à V-05). Reste : confirmation du lancement de S01 et création de la branche `main`.
+### Problèmes restants / hors périmètre S01
+- Import CSV/Excel, tags, vues enregistrées, actions groupées : tables prêtes, écrans à faire (S02 avec la collecte).
+- Liste Prospects en mode Supabase : 1 000 lignes max, recherche texte côté client (suffisant pour le pilote 78).
+- Le projet Supabase réel ne contient pas de prospects fictifs (le mode démo sert de jeu de test).
+- Branche par défaut du dépôt encore `claude/project-thread-bdjzsa` → à passer sur `main` dans GitHub.
 
 ### Actions manuelles nécessaires (Antonio)
-- Plus tard (S01) : créer l'organisation et le projet Supabase Free dédiés, ajouter les secrets dans GitHub.
+1. GitHub → Settings → Branches : branche par défaut = `main`.
+2. Supabase : suivre `supabase/README.md` (organisation Free séparée, migration, 2 comptes, inscriptions désactivées).
+3. Vercel (équipe Pro CarAlly) : nouveau projet depuis `antofrid/GrowthCarally`, variables `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`, domaine `growth.carally.fr`.
+4. OVHcloud : CNAME `growth` → `cname.vercel-dns.com`.
 
 ### Prochaine étape
-S01 — Fondations et CRM, après validation de S00.
+Valider S01 (revue de la PR, test en mode démo), puis mise en service Supabase/Vercel et premier test réel. Ensuite S02 — Collecte (SIRENE + OSM sur les Yvelines) et import CSV.
 
 ### Prompt de reprise
-« Session S01 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S00 validée (DECISIONS V-01 à V-05 : Vercel Pro, Supabase Free 2e projet, opposition non exclue, e-mail @carally.fr). Initialise le projet Vite+React+TS, le schéma Supabase (docs/DATABASE.md, périmètre CRM), l'authentification 2 utilisateurs et les écrans Prospects/fiche/Paramètres, avec données de test fictives. »
+« Session S02 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S01 livrée (Vite+React+TS, schéma CRM Supabase avec RLS, auth 2 utilisateurs, écrans Prospects/fiche/Paramètres, mode démo). Vérifie d'abord si le projet Supabase est en service. Construis la collecte : tâches GitHub Actions SIRENE (API Recherche d'entreprises) et OSM limitées au 78, aperçu avant import, provenance par champ, respect du verrou manuel (src/lib/provenance.ts), import CSV. »

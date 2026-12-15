@@ -1,0 +1,189 @@
+// Types alignés sur supabase/migrations/20261215000001_s01_crm.sql
+export type Segment = 'repairer' | 'fleet';
+export type Level = 'verifie' | 'declare' | 'estime' | 'deduit' | 'inconnu';
+export type Source = 'sirene' | 'osm' | 'site' | 'import' | 'manuel' | 'carally' | 'demo';
+export type InteractionKind =
+  | 'email_envoye' | 'email_recu' | 'appel' | 'rencontre' | 'rdv' | 'sms_manuel' | 'document'
+  | 'invitation' | 'note' | 'objection' | 'relance_prevue' | 'inscription_detectee' | 'activation_detectee';
+
+export interface AppUser {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: 'admin' | 'member';
+  active: boolean;
+}
+
+export interface Category {
+  id: string;
+  segment: Segment;
+  label: string;
+  active: boolean;
+  sort_order: number;
+}
+
+export interface CommercialStatus {
+  id: string;
+  segment: Segment;
+  label: string;
+  sort_order: number;
+  is_final: boolean;
+  stops_campaigns: boolean;
+  active: boolean;
+}
+
+export interface Company {
+  id: string;
+  segment: Segment;
+  siren: string | null;
+  legal_name: string;
+  display_name: string | null;
+  legal_form: string | null;
+  naf: string | null;
+  headcount_range: string | null;
+  founded_on: string | null;
+  admin_state: 'A' | 'C' | null;
+  is_network: boolean | null;
+  opposition_prospection: boolean;
+  status_id: string | null;
+  priority: 1 | 2 | 3 | null;
+  owner_id: string | null;
+  score: number | null;
+  is_demo: boolean;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Establishment {
+  id: string;
+  company_id: string;
+  siret: string | null;
+  trade_name: string | null;
+  address: string | null;
+  postal_code: string | null;
+  city: string | null;
+  department: string | null;
+  lat: number | null;
+  lon: number | null;
+  diffusible: boolean;
+  is_head_office: boolean;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+}
+
+export interface EstablishmentCategory {
+  establishment_id: string;
+  category_id: string;
+  confidence: 'verifie' | 'declare' | 'deduit';
+  source: string;
+}
+
+export interface Contact {
+  id: string;
+  company_id: string;
+  full_name: string | null;
+  role_title: string | null;
+  email: string | null;
+  phone: string | null;
+  opposition: boolean;
+  source: string;
+  created_at: string;
+}
+
+export interface FleetInfo {
+  company_id: string;
+  vehicles_count: number | null;
+  vehicle_types: string | null;
+  needs: string | null;
+  fleet_manager: string | null;
+  fleet_probability: 'faible' | 'moyenne' | 'forte' | null;
+}
+
+export interface Provenance {
+  id: string;
+  entity_type: 'company' | 'establishment' | 'contact' | 'fleet_info';
+  entity_id: string;
+  field: string;
+  value: string | null;
+  source: Source;
+  source_url: string | null;
+  level: Level;
+  collected_at: string;
+  manual_lock: boolean;
+}
+
+export interface Interaction {
+  id: string;
+  company_id: string;
+  kind: InteractionKind;
+  occurred_at: string;
+  author_id: string | null;
+  content: string | null;
+}
+
+export interface StatusChange {
+  id: string;
+  company_id: string;
+  old_status_id: string | null;
+  new_status_id: string | null;
+  author_id: string | null;
+  changed_at: string;
+}
+
+export interface Task {
+  id: string;
+  company_id: string;
+  title: string;
+  due_on: string | null;
+  assigned_to: string | null;
+  done_at: string | null;
+}
+
+export interface Settings {
+  budget_monthly_eur: number;
+  email_daily_cap: number;
+  automation_level: number;
+  email_simulation_mode: boolean;
+  carally_sync_frequency: string;
+  pilot_department: string;
+}
+
+/** Ligne de la liste Prospects (entreprise + établissement principal). */
+export interface ProspectRow {
+  company: Company;
+  establishment: Establishment | null;
+  categoryIds: string[];
+}
+
+export interface ProspectFilters {
+  segment: Segment;
+  search?: string;
+  statusId?: string;
+  categoryId?: string;
+  city?: string;
+  opposition?: 'all' | 'only' | 'hide';
+  includeArchived?: boolean;
+}
+
+export interface CompanyDetail {
+  company: Company;
+  establishments: Establishment[];
+  categories: EstablishmentCategory[];
+  contacts: Contact[];
+  fleet: FleetInfo | null;
+  provenance: Provenance[];
+  interactions: Interaction[];
+  statusHistory: StatusChange[];
+  tasks: Task[];
+}
+
+export type NewCompany = Pick<Company, 'segment' | 'legal_name'> & Partial<Pick<Company, 'siren' | 'display_name' | 'status_id' | 'naf'>> & {
+  city?: string;
+  postal_code?: string;
+  categoryId?: string;
+};
+
+export type EditableCompanyField = 'legal_name' | 'display_name' | 'siren' | 'naf' | 'legal_form' | 'headcount_range';
+export type EditableEstablishmentField = 'address' | 'postal_code' | 'city' | 'phone' | 'email' | 'website' | 'trade_name';
