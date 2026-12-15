@@ -43,7 +43,7 @@ Sites internet, téléphones, e-mails : **non testés** (aucune source gratuite 
 
 ### Doublons et collisions
 - 2 SIRET distincts d'une même entreprise à la même adresse → doublon d'établissement.
-- 2 entreprises différentes à la même adresse (14 rue Gustave Eiffel, Rambouillet) → collision d'adresse, pas un doublon.
+- 2 entreprises différentes à la même adresse → collision d'adresse, pas un doublon.
 - Les recherches par NAF et par mot-clé renvoient les mêmes entreprises (ex. PDR-Team). → Déduplication par SIRET obligatoire à l'import ; par adresse + nom normalisé ensuite.
 
 ### Point juridique majeur : `opposition_diffusion_commerciale`
