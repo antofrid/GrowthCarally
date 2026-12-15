@@ -1,6 +1,39 @@
 # Avancement
 
-## État au 15/12/2026 — Session S02 (collecte) : PR ouverte, en attente de revue
+## État au 15/12/2026 — Session S03 (enrichissement des coordonnées) : PR #6
+
+### Rappel S02 (constaté en production)
+- L'intégration GitHub de Supabase **n'applique pas** les migrations (suite « queued », 0 exécution). S01 et S02 ont été appliquées **à la main** par Antonio dans le SQL Editor du projet **GrowthCarally** (`pzzarjgqxfklxonmjflg`, pas carally-production), puis enregistrées dans `supabase_migrations.schema_migrations`.
+- 1re collecte réelle réussie (4 044 fiches) ; ~3 650 prospects du 78 importés au statut « À qualifier ». Réparateurs : téléphone 12 %, e-mail 4 %.
+
+### Réalisé (S03)
+- `collector/web.ts` + `collector/site.ts` : tâche « Enrichissement sites web » (sources `site`), règles D-22. Cibles = établissements du CRM à qui il manque téléphone, e-mail ou site. Seuls les champs vides sont proposés, dans l'aperçu ; import manuel (verrou respecté).
+- **Aucune migration** (réutilise `collection_results` et `import_collection_results`).
+- Workflow : push `claude/**` = essai à blanc (réparateurs, cibles issues d'une collecte en mémoire) ; push `main` modifiant `collector/` = enrichissement réel ; lancement manuel avec « site » ; délai 55 min (budget 40 min).
+- Écran Collecte : carte « Compléter les coordonnées », méthode et lien du site dans l'aperçu, badge « à vérifier » pour nom + code postal. Prospects : filtre « Coordonnées » et liens ☎/@ cliquables sur téléphone. Fiche : liens tel:/mailto:/site et « Rechercher ses coordonnées sur le web » (recherche manuelle).
+
+### Tests effectués et résultats
+- Essai à blanc n°1 dans Actions (1 828 réparateurs, 12 min, 4 062 pages, 6 598 DNS, 77 refus robots.txt) : sites lus connus 107, trouvés par SIREN 53, par nom + CP 37, 671 domaines rejetés. **Téléphone 12 % → 17 %, e-mail 4 % → 8 %, site 8 % → 13 %** (94 tél., 84 e-mails dont 25 messagerie perso).
+- Essai n°2 (variantes « garage-nom » / « nom-auto », confirmation nom + commune ; 13 min, 4 149 pages, 8 095 DNS) : 123 fiches complétées (97 tél., 87 e-mails dont 27 perso, 96 sites ; SIREN 53, nom + CP 43). Gain marginal : **téléphone 12 % → 17 %, e-mail 4 % → 8 %** reste le plafond de la méthode.
+- `npm run typecheck` OK ; `npm test` (dont 13 tests web : extraction, robots.txt, confirmation) ; `npm run test:sql` + groupe enrichissement (SIRET, OSM seul, provenance, aucune fiche créée).
+- Playwright mode démo, bureau + iPhone 13 : demande, aperçu, import, filtre, liens ; 0 erreur console.
+
+### Problèmes restants
+- Plafond de la méthode : la majorité des petits garages n'ont pas de site trouvable par leur nom. Le reste se complète à la main (lien de recherche sur la fiche) ou par import CSV.
+- Fiches « nom + code postal » : à contrôler avant import (badge).
+- Scoring, vues enregistrées, actions groupées : non traités.
+
+### Actions manuelles (Antonio)
+1. Après fusion, l'enrichissement réel part tout seul (environ 15 min) : écran Collecte → « Enrichissement sites web » → Voir l'aperçu → contrôler les « à vérifier » → Importer.
+2. Pas de migration à appliquer pour S03.
+
+### Prochaine étape
+S03 bis : scoring par règles éditables, vues enregistrées, actions groupées. Puis S04 (synchro CarAlly en lecture).
+
+### Prompt de reprise
+« Session S03 bis CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S03 livrée : enrichissement des coordonnées par les sites web (collector/web.ts, site.ts, D-22), sans migration. Vérifie le dernier enrichissement réel (collection_jobs, sources site) et l'import. Ensuite : scoring par règles éditables, vues enregistrées, actions groupées. Rappel : toute migration doit être appliquée à la main dans le SQL Editor du projet GrowthCarally puis enregistrée dans supabase_migrations.schema_migrations. »
+
+## Historique — Session S02 (collecte)
 
 S01 est en production (growth.carally.fr, Vercel Pro ; Supabase Free `pzzarjgqxfklxonmjflg`, migrations déployées par l'intégration GitHub sur `main`).
 
