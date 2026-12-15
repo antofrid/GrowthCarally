@@ -17,6 +17,10 @@ describe('domaines candidats', () => {
     expect(candidateDomains(['A B C D E F G H'])).toEqual([]);
     expect(candidateDomains(['Carrosserie Fictivo 78']).length).toBeLessThanOrEqual(8);
   });
+  it('ajoute « garage-nom » pour un réparateur sans mot du métier', () => {
+    expect(candidateDomains(['SARL FICTIVO'], 'repairer')).toEqual(['fictivo.fr', 'fictivo.com', 'garage-fictivo.fr', 'garage-fictivo.com', 'fictivo-auto.fr', 'fictivo-auto.com']);
+    expect(candidateDomains(['SARL FICTIVO'])).toEqual(['fictivo.fr', 'fictivo.com']);
+  });
 });
 
 describe('extraction', () => {
@@ -58,6 +62,7 @@ describe('extraction', () => {
     expect(mentionsNameAndPostcode('Garage du Test, 78000 Versailles', ['GARAGE DU TEST'], '78000')).toBe(true);
     expect(mentionsNameAndPostcode('Garage du Test, 75001 Paris', ['GARAGE DU TEST'], '78000')).toBe(false);
     expect(mentionsNameAndPostcode('Garage, 78000', ['GARAGE AUTO'], '78000')).toBe(false);
+    expect(mentionsNameAndPostcode('Garage du Test à Versailles', ['GARAGE DU TEST'], '78000', 'VERSAILLES')).toBe(true);
   });
   it('écarte réseaux sociaux, annuaires et pages parking', () => {
     expect(isOwnSite('https://www.facebook.com/garage')).toBe(false);

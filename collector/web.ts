@@ -51,7 +51,7 @@ function nameTokens(name: string): string[] {
 }
 
 /** Noms de domaine plausibles (au plus 8), du plus probable au moins probable. */
-export function candidateDomains(names: string[]): string[] {
+export function candidateDomains(names: string[], segment: 'repairer' | 'fleet' = 'fleet'): string[] {
   const out: string[] = [];
   const add = (label: string) => {
     if (label.length < 4 || label.length > 40 || /^-|-$/.test(label)) return;
@@ -68,6 +68,10 @@ export function candidateDomains(names: string[]): string[] {
     add(t.join('-'));
     add(t.join(''));
     if (specific.length < t.length && specific.join('').length >= 5) add(specific.join('-'));
+    // Réparateur nommé sans mot du métier (« SARL DUPONT ») : variantes « garage-dupont », « dupont-auto ».
+    if (segment === 'repairer' && specific.length === t.length && specific.length <= 2) {
+      add(`garage-${specific.join('-')}`); add(`${specific.join('-')}-auto`);
+    }
     if (out.length >= 8) break;
   }
   return out.slice(0, 8);
@@ -161,10 +165,12 @@ export function mentionsSiren(text: string, siren: string | null): boolean {
   return new RegExp(`(^|\\D)${siren}(\\d{5})?(\\D|$)`).test(compact);
 }
 
-/** Nom (tous les mots distinctifs) ET code postal présents dans la page. */
-export function mentionsNameAndPostcode(text: string, names: string[], postalCode: string | null): boolean {
-  if (!postalCode || !new RegExp(`(^|\\D)${postalCode}(\\D|$)`).test(text)) return false;
+/** Nom (tous les mots distinctifs) ET code postal (ou nom de la commune) présents dans la page. */
+export function mentionsNameAndPostcode(text: string, names: string[], postalCode: string | null, city: string | null = null): boolean {
   const page = ` ${norm(text)} `;
+  const cp = !!postalCode && new RegExp(`(^|\\D)${postalCode}(\\D|$)`).test(text);
+  const c = norm(city);
+  if (!cp && !(c.length >= 4 && page.includes(` ${c} `))) return false;
   return names.some((n) => {
     const specific = nameTokens(n).filter((t) => !GENERIC.has(t) && t.length >= 3);
     return specific.length > 0 && specific.join('').length >= 4 && specific.every((t) => page.includes(` ${t} `));
@@ -309,7 +315,7 @@ export async function enrichTarget(t: WebTarget, stats: Stats, at = new Date().t
     try { opened = await openHome(/^https?:\/\//i.test(t.website) ? t.website : `https://${t.website}`, stats); } catch { /* URL invalide */ }
     if (opened) out.method = 'connu';
   } else if (!t.website) {
-    for (const d of candidateDomains(t.names)) {
+    for (const d of candidateDomains(t.names, t.segment)) {
       stats.apiCalls.dns = (stats.apiCalls.dns ?? 0) + 1;
       if (!(await resolves(d))) continue;
       opened = await openHome(`https://${d}/`, stats) ?? await openHome(`http://${d}/`, stats);
@@ -327,7 +333,7 @@ export async function enrichTarget(t: WebTarget, stats: Stats, at = new Date().t
   if (out.method !== 'connu') {
     const all = pages.map((x) => x.p.text).join('\n');
     if (mentionsSiren(all, t.siren)) out.method = 'siren';
-    else if (mentionsNameAndPostcode(all, t.names, t.postalCode)) out.method = 'nom+cp';
+    else if (mentionsNameAndPostcode(all, t.names, t.postalCode, t.city)) out.method = 'nom+cp';
     else { bump(stats, 'domaine_rejete'); return out; }   // domaine existant mais d'une autre entité : rien n'est retenu
   }
 
