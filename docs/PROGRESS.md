@@ -14,10 +14,10 @@
 - `npm run test:sql` : groupes existants + `carally_sync_test.sql` (5 groupes : SIRET → inscrit, SIREN → à vérifier sans toucher au statut, « Ne plus contacter » intact, correction manuelle non écrasée, activation unique, droits membre/intrus, validation, liaison manuelle conservée, rejet conservé) + script CarAlly sur une copie minimale fictive des tables CarAlly (vue, rejouable, `growth_reader` refusé sur `organizations` et `service_requests`, `authenticated` refusé sur la vue, retour arrière).
 - Lecture réelle par `psql` avec le rôle `growth_reader` sur Postgres local : pagination OK, `CREATE TABLE` refusé (lecture seule), `organizations` refusée.
 - Playwright mode démo, bureau + iPhone 13 : synchro simulée, validation d'un « à vérifier », recherche de fiche à lier, badge sur la fiche ; 0 erreur console.
-- **Non testé** : connexion réelle au pooler CarAlly avec un rôle personnalisé et écriture dans la vraie base Growth (pas d'accès depuis le cloud) : à vérifier au 1er lancement manuel.
+- **Synchro réelle réussie** (15/12/2026, 21 h 35, lancement manuel, passage complet) : connexion au pooler CarAlly avec `growth_reader`, 2 comptes lus, écrits dans Growth ; 0 rapproché (aucun SIRET/SIREN commun avec les prospects du 78).
 
 ### Problèmes restants
-- **Quota GitHub Actions épuisé jusqu'au 1er janvier** (partagé avec CarAlly) : aucune tâche planifiée ne tourne d'ici là ; consommation réduite (D-31).
+- Quota GitHub Actions épuisé le 15/12 (partagé avec CarAlly) : **dépôt GrowthCarally passé en public** par Antonio (minutes gratuites illimitées), consommation réduite (D-31). Le mot de passe `growth_reader` a été changé après avoir été exposé dans la conversation.
 - Suppressions de comptes côté CarAlly non détectées (incrémental) : un passage complet manuel les remet à jour sans les supprimer.
 - Comptes CarAlly de test éventuels : visibles dans l'écran, à rejeter à la main.
 - Le schéma `growth` ajouté à la main n'est pas dans les migrations du dépôt CarAlly : à y reporter plus tard (accord requis), sinon un `supabase db diff` côté CarAlly le signalera comme écart.
