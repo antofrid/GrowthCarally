@@ -1,0 +1,135 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DataStore } from './store';
+import type {
+  AppUser, Category, CommercialStatus, Company, CompanyDetail, Contact, Establishment,
+  EstablishmentCategory, FleetInfo, Interaction, Provenance, ProspectRow, Settings, StatusChange, Task,
+} from './types';
+import { matchesFilters } from '../lib/filters';
+
+function check<T>(r: { data: T | null; error: { message: string } | null }): T {
+  if (r.error) throw new Error(r.error.message);
+  return r.data as T;
+}
+
+const LIST_LIMIT = 1000;
+
+/** Mode réel : accès via la clé anon + session utilisateur ; la sécurité repose sur la RLS. */
+export class SupabaseStore implements DataStore {
+  readonly mode = 'supabase' as const;
+  constructor(private sb: SupabaseClient) {}
+
+  private async manualProvenance(entity_type: Provenance['entity_type'], entity_id: string, field: string, value: string | null) {
+    check(await this.sb.from('field_provenance').upsert({
+      entity_type, entity_id, field, value, source: 'manuel', source_url: null,
+      level: value === null ? 'inconnu' : 'verifie', collected_at: new Date().toISOString(), manual_lock: true,
+    }, { onConflict: 'entity_type,entity_id,field' }));
+  }
+
+  async listUsers() { return check<AppUser[]>(await this.sb.from('app_users').select('*').order('display_name')); }
+  async listCategories(segment?: 'repairer' | 'fleet') {
+    let q = this.sb.from('categories').select('*').order('sort_order');
+    if (segment) q = q.eq('segment', segment);
+    return check<Category[]>(await q);
+  }
+  async saveCategory(c: Parameters<DataStore['saveCategory']>[0]) {
+    check(c.id ? await this.sb.from('categories').update(c).eq('id', c.id) : await this.sb.from('categories').insert(c));
+  }
+  async listStatuses(segment?: 'repairer' | 'fleet') {
+    let q = this.sb.from('commercial_statuses').select('*').order('sort_order');
+    if (segment) q = q.eq('segment', segment);
+    return check<CommercialStatus[]>(await q);
+  }
+  async saveStatus(s: Parameters<DataStore['saveStatus']>[0]) {
+    check(s.id ? await this.sb.from('commercial_statuses').update(s).eq('id', s.id) : await this.sb.from('commercial_statuses').insert(s));
+  }
+  async getSettings() {
+    const rows = check<{ key: string; value: unknown }[]>(await this.sb.from('settings').select('key,value'));
+    return Object.fromEntries(rows.map((r) => [r.key, r.value])) as unknown as Settings;
+  }
+  async saveSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
+    const rows = check<unknown[]>(await this.sb.from('settings').update({ value }).eq('key', key).select('key'));
+    if (rows.length === 0) throw new Error('Seul un administrateur peut modifier les paramètres.');
+    await this.sb.from('audit_log').insert({ action: 'settings.update', details: { key, value } });
+  }
+
+  async listProspects(f: Parameters<DataStore['listProspects']>[0]) {
+    let q = this.sb.from('companies')
+      .select('*, establishments(*, establishment_categories(category_id))')
+      .eq('segment', f.segment).order('legal_name').limit(LIST_LIMIT);
+    if (!f.includeArchived) q = q.is('archived_at', null);
+    if (f.statusId) q = q.eq('status_id', f.statusId);
+    if (f.opposition === 'only') q = q.eq('opposition_prospection', true);
+    if (f.opposition === 'hide') q = q.eq('opposition_prospection', false);
+    type Row = Company & { establishments: (Establishment & { establishment_categories: { category_id: string }[] })[] };
+    const data = check<Row[]>(await q);
+    const rows: ProspectRow[] = data.map(({ establishments, ...company }) => {
+      const head = establishments.find((e) => e.is_head_office) ?? establishments[0] ?? null;
+      const categoryIds = establishments.flatMap((e) => e.establishment_categories.map((x) => x.category_id));
+      const establishment = head ? (({ establishment_categories: _x, ...e }) => e)(head) : null;
+      return { company, establishment, categoryIds };
+    });
+    // Recherche texte, ville et catégorie : filtrées côté client sur le lot chargé.
+    return rows.filter((r) => matchesFilters(r, f));
+  }
+
+  async getCompany(id: string): Promise<CompanyDetail | null> {
+    const company = check<Company | null>(await this.sb.from('companies').select('*').eq('id', id).maybeSingle());
+    if (!company) return null;
+    const [establishments, contacts, fleet, interactions, statusHistory, tasks] = await Promise.all([
+      this.sb.from('establishments').select('*').eq('company_id', id).then((r) => check<Establishment[]>(r)),
+      this.sb.from('contacts').select('*').eq('company_id', id).order('created_at').then((r) => check<Contact[]>(r)),
+      this.sb.from('fleet_info').select('*').eq('company_id', id).maybeSingle().then((r) => check<FleetInfo | null>(r)),
+      this.sb.from('interactions').select('*').eq('company_id', id).order('occurred_at', { ascending: false }).then((r) => check<Interaction[]>(r)),
+      this.sb.from('status_history').select('*').eq('company_id', id).order('changed_at', { ascending: false }).then((r) => check<StatusChange[]>(r)),
+      this.sb.from('tasks').select('*').eq('company_id', id).order('due_on').then((r) => check<Task[]>(r)),
+    ]);
+    const entityIds = [id, ...establishments.map((e) => e.id), ...contacts.map((c) => c.id)];
+    const [categories, provenance] = await Promise.all([
+      establishments.length
+        ? this.sb.from('establishment_categories').select('*').in('establishment_id', establishments.map((e) => e.id)).then((r) => check<EstablishmentCategory[]>(r))
+        : Promise.resolve([] as EstablishmentCategory[]),
+      this.sb.from('field_provenance').select('*').in('entity_id', entityIds).then((r) => check<Provenance[]>(r)),
+    ]);
+    return { company, establishments, categories, contacts, fleet, provenance, interactions, statusHistory, tasks };
+  }
+
+  async createCompany(c: Parameters<DataStore['createCompany']>[0]) {
+    const { data: { user } } = await this.sb.auth.getUser();
+    const company = check<{ id: string }>(await this.sb.from('companies').insert({
+      segment: c.segment, legal_name: c.legal_name.trim(), display_name: c.display_name || null, siren: c.siren || null,
+      naf: c.naf || null, status_id: c.status_id ?? null, owner_id: user?.id ?? null,
+    }).select('id').single());
+    const est = check<{ id: string }>(await this.sb.from('establishments').insert({
+      company_id: company.id, trade_name: c.display_name || null, postal_code: c.postal_code || null, city: c.city || null,
+      department: c.postal_code ? c.postal_code.slice(0, 2) : null, is_head_office: true,
+    }).select('id').single());
+    if (c.categoryId) check(await this.sb.from('establishment_categories').insert({ establishment_id: est.id, category_id: c.categoryId, confidence: 'declare', source: 'manuel' }));
+    for (const [f, v] of [['legal_name', c.legal_name], ['siren', c.siren], ['naf', c.naf]] as const) if (v) await this.manualProvenance('company', company.id, f, v);
+    for (const [f, v] of [['postal_code', c.postal_code], ['city', c.city]] as const) if (v) await this.manualProvenance('establishment', est.id, f, v);
+    return company.id;
+  }
+
+  async editCompanyField(companyId: string, field: Parameters<DataStore['editCompanyField']>[1], value: string | null) {
+    check(await this.sb.from('companies').update({ [field]: value }).eq('id', companyId));
+    await this.manualProvenance('company', companyId, field, value);
+  }
+  async editEstablishmentField(establishmentId: string, field: Parameters<DataStore['editEstablishmentField']>[1], value: string | null) {
+    check(await this.sb.from('establishments').update({ [field]: value }).eq('id', establishmentId));
+    await this.manualProvenance('establishment', establishmentId, field, value);
+  }
+  async setStatus(companyId: string, statusId: string | null) {
+    // L'historique est écrit par le déclencheur companies_status_history.
+    check(await this.sb.from('companies').update({ status_id: statusId }).eq('id', companyId));
+  }
+  async setOwner(companyId: string, ownerId: string | null) { check(await this.sb.from('companies').update({ owner_id: ownerId }).eq('id', companyId)); }
+  async setArchived(companyId: string, archived: boolean) {
+    check(await this.sb.from('companies').update({ archived_at: archived ? new Date().toISOString() : null }).eq('id', companyId));
+  }
+  async addContact(c: Parameters<DataStore['addContact']>[0]) { check(await this.sb.from('contacts').insert(c)); }
+  async addInteraction(i: Parameters<DataStore['addInteraction']>[0]) { check(await this.sb.from('interactions').insert(i)); }
+  async addTask(t: Parameters<DataStore['addTask']>[0]) { check(await this.sb.from('tasks').insert(t)); }
+  async setTaskDone(taskId: string, done: boolean) {
+    check(await this.sb.from('tasks').update({ done_at: done ? new Date().toISOString() : null }).eq('id', taskId));
+  }
+  async saveFleetInfo(f: Parameters<DataStore['saveFleetInfo']>[0]) { check(await this.sb.from('fleet_info').upsert(f)); }
+}
