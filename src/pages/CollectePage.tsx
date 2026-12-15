@@ -80,7 +80,7 @@ export function CollectePage() {
 
       <h2>Collectes et imports</h2>
       {jobs.error && <p className="error">{jobs.error}</p>}
-      <div className="table-wrap">
+      <div className="table-wrap stack-sm">
         <table>
           <thead><tr><th>Date</th><th>Type</th><th>État</th><th>Fiches</th><th className="hide-sm">Détail</th><th /></tr></thead>
           <tbody>
@@ -88,10 +88,10 @@ export function CollectePage() {
               const c = j.counters as { total?: number; excluded?: number; opposition?: number; pct?: { phone?: string } };
               return (
                 <tr key={j.id} className={j.id === current ? 'selected' : ''}>
-                  <td>{fmt(j.finished_at ?? j.created_at)}</td>
+                  <td data-label="Date">{fmt(j.finished_at ?? j.created_at)}</td>
                   <td>{j.kind === 'import_csv' ? `Import CSV${j.label ? ` · ${j.label}` : ''}` : `Collecte ${(j.params.sources ?? []).map((s) => SOURCE_LABELS[s as 'sirene'] ?? s).join(' + ')}`}</td>
                   <td><span className="pill">{STATE_LABELS[j.state]}</span>{j.error && <div className="error small">{j.error}</div>}</td>
-                  <td>{c.total ?? '—'}</td>
+                  <td data-label="Fiches">{c.total ?? '—'}</td>
                   <td className="small hide-sm">
                     {c.excluded !== undefined && `${c.excluded} hors cible · ${c.opposition ?? 0} opposition · téléphone ${c.pct?.phone ?? '–'}`}
                   </td>
@@ -180,7 +180,7 @@ function ResultsView({ jobId }: { jobId: string }) {
       </div>
       {msg && <p className="notice">{msg}</p>}
       {(err || results.error) && <p className="error">{err ?? results.error}</p>}
-      <div className="table-wrap">
+      <div className="table-wrap stack-sm">
         <table>
           <thead><tr><th /><th>Fiche</th><th>Ville</th><th className="hide-sm">Catégorie (déduite)</th><th className="hide-sm">Sources</th><th>Contacts</th><th>État</th></tr></thead>
           <tbody>
@@ -201,13 +201,13 @@ function ResultsView({ jobId }: { jobId: string }) {
                       {r.excluded_reason ? ` · ${r.excluded_reason}` : ''}
                     </div>
                   </td>
-                  <td>{r.city ?? '—'}{ef.postal_code?.v ? ` (${ef.postal_code.v})` : ''}</td>
+                  <td data-label="Ville">{r.city ?? '—'}{ef.postal_code?.v ? ` (${ef.postal_code.v})` : ''}</td>
                   <td className="small hide-sm">{(r.payload.categories ?? []).map((c) => c.label).join(', ') || '—'}</td>
                   <td className="small hide-sm">
                     {r.sources.map((s) => SOURCE_LABELS[s] ?? s).join(' + ')}
                     {r.payload.osm_match && <div className="muted">rapprochement : {MATCH_LABELS[r.payload.osm_match]}</div>}
                   </td>
-                  <td className="small">
+                  <td className="small" data-label="Contacts">
                     {[ef.phone?.v && `☎ ${ef.phone.v}`, ef.email?.v && `@ ${ef.email.v}`, ef.website?.v && 'web'].filter(Boolean).join(' · ') || '—'}
                   </td>
                   <td className="small">

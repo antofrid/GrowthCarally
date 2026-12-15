@@ -107,3 +107,15 @@ tr.selected td { background: #f3f6ff; }
 .results { margin-top: 1.5rem; }
 .attribution { margin-top: 1.5rem; }
 .badge.verify { background: #e0f2fe; color: #075985; }
+/* Mobile : tableaux de la collecte en cartes empilées (pas de défilement horizontal caché). */
+@media (max-width: 760px) {
+  .content, .content > section { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  input, select, button { max-width: 100%; }
+  .badge { white-space: normal; }
+  .stack-sm table, .stack-sm tbody, .stack-sm tr, .stack-sm td { display: block; width: 100%; }
+  .stack-sm thead { display: none; }
+  .stack-sm tr { padding: .6rem .75rem; border-bottom: 1px solid var(--line); }
+  .stack-sm td { border: none; padding: .15rem 0; }
+  .stack-sm td:empty { display: none; }
+  .stack-sm td[data-label]::before { content: attr(data-label) " : "; color: var(--muted); font-size: .8rem; }
+}
