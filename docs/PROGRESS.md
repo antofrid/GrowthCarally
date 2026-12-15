@@ -24,9 +24,13 @@
 - Modifier la séquence d'une campagne en cours ne recalcule pas les dates déjà planifiées.
 - Validation juridique (Q-03) toujours recommandée avant le premier envoi réel.
 
+### Application en production (15/12/2026)
+- PR #12 fusionnée. Sur iPhone, le collage du fichier de 24 Ko a été **tronqué deux fois** (fin, puis début perdus ; requête refusée en entier, rien d'appliqué).
+- Méthode retenue : extension Supabase `http` activée sur GrowthCarally ; un court bloc `do $$ … $$` télécharge les morceaux `supabase/manual/s05/1…5` (lien raw GitHub figé sur un commit) avec `extensions.http_get` et les exécute seulement s'ils manquent, le tout annulé en cas d'erreur. Résultat confirmé par Antonio : 6 modèles, migration enregistrée dans `supabase_migrations.schema_migrations`.
+- **Pour les prochaines migrations** : même méthode (fichier ou morceaux sur GitHub, bloc court à coller), plutôt qu'un long collage depuis l'iPhone.
+
 ### Actions manuelles (Antonio), dans l'ordre
-1. Fusionner la PR.
-2. Supabase → **vérifier que le sélecteur de projet affiche GrowthCarally** (`pzzarjgqxfklxonmjflg`) → SQL Editor → coller `supabase/migrations/20261218000001_s05_campagnes.sql` → Run ; puis `insert into supabase_migrations.schema_migrations(version, name) values ('20261218000001', 's05_campagnes');`
+1. ~~Fusionner la PR~~ et ~~appliquer la migration~~ : fait.
 3. growth.carally.fr → Campagnes → Modèles : relire et adapter les 6 textes.
 4. Créer une campagne test, ajouter quelques fiches depuis Prospects, l'activer, valider 2 ou 3 messages (simulation).
 5. Pour préparer S06 (envoi réel) : indiquer l'offre e-mail OVH (MX Plan, Email Pro ou Exchange), l'adresse d'envoi @carally.fr, et vérifier dans l'espace client OVH que DKIM est activé pour carally.fr.
@@ -35,7 +39,7 @@
 S06 : envoi réel par SMTP OVH depuis GitHub Actions (file `a_envoyer`, secrets `SMTP_USER` / `SMTP_PASSWORD`, en-tête `List-Unsubscribe`), lecture IMAP des réponses et rebonds, SPF/DKIM/DMARC ; **seulement après accord écrit d'Antonio**, d'abord vers une adresse de test à lui.
 
 ### Prompt de reprise
-« Session S06 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S05 livrée : campagnes e-mail en simulation (migration s05_campagnes, contrainte campaigns_simulation_only, écrans Campagnes, /desinscription, D-32 à D-36). Vérifie d'abord que la migration est appliquée et qu'une campagne test a été validée en simulation. Pas de Google Workspace : messagerie OVH. Ensuite, et seulement avec l'accord écrit d'Antonio : envoi réel par SMTP OVH depuis GitHub Actions + lecture IMAP des réponses, premier essai vers une adresse d'Antonio. Rappel : toute migration doit être appliquée à la main dans le SQL Editor du projet GrowthCarally (vérifier le sélecteur de projet) puis enregistrée dans supabase_migrations.schema_migrations. »
+« Session S06 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S05 livrée : campagnes e-mail en simulation (migration s05_campagnes, contrainte campaigns_simulation_only, écrans Campagnes, /desinscription, D-32 à D-36). Vérifie d'abord que la migration est appliquée et qu'une campagne test a été validée en simulation. Pas de Google Workspace : messagerie OVH. Ensuite, et seulement avec l'accord écrit d'Antonio : envoi réel par SMTP OVH depuis GitHub Actions + lecture IMAP des réponses, premier essai vers une adresse d'Antonio. Rappel : toute migration doit être appliquée à la main dans le SQL Editor du projet GrowthCarally (vérifier le sélecteur de projet) puis enregistrée dans supabase_migrations.schema_migrations ; depuis l'iPhone, fournir un court bloc qui télécharge le SQL depuis GitHub avec l'extension http (voir « Application en production » S05). »
 
 ## Historique — Session S04 (synchro CarAlly en lecture seule)
 
