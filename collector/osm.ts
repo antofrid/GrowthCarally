@@ -103,7 +103,7 @@ export function mergeOsm(sirene: Map<string, CollectedRecord>, elements: OsmElem
   const list = [...sirene.values()].filter((r) => r.segment === 'repairer' && r.lat !== null && r.lon !== null);
   const used = new Set<string>();
   const osmOnly: CollectedRecord[] = [];
-  let bySiret = 0; let byProximity = 0;
+  let bySiret = 0; let byProximity = 0; let byPosition = 0;
 
   for (const el of elements) {
     const rec = osmToRecord(el, at);
@@ -111,7 +111,7 @@ export function mergeOsm(sirene: Map<string, CollectedRecord>, elements: OsmElem
     let target: CollectedRecord | undefined;
     const tagSiret = clean(el.tags?.['ref:FR:SIRET'])?.replace(/\s/g, '');
     if (tagSiret && sirene.has(`siret:${tagSiret}`) && !used.has(`siret:${tagSiret}`)) {
-      target = sirene.get(`siret:${tagSiret}`); bySiret++;
+      target = sirene.get(`siret:${tagSiret}`)!; bySiret++; target.osmMatch = 'siret';
     } else if (rec.lat !== null && rec.lon !== null) {
       let best: { r: CollectedRecord; score: number } | null = null;
       for (const r of list) {
@@ -123,7 +123,12 @@ export function mergeOsm(sirene: Map<string, CollectedRecord>, elements: OsmElem
         const score = sim - d / 1000;
         if (ok && (!best || score > best.score)) best = { r, score };
       }
-      if (best) { target = best.r; byProximity++; }
+      if (best) { target = best.r; byProximity++; target.osmMatch = 'nom+proximite'; }
+      else {
+        // Seul établissement SIRENE à moins de 30 m (nom OSM souvent = marque) : rapprochement « déduit ».
+        const close = list.filter((r) => !used.has(r.matchKey) && distanceM(rec.lat!, rec.lon!, r.lat!, r.lon!) <= MATCH.aloneM);
+        if (close.length === 1) { target = close[0]; byPosition++; target.osmMatch = 'position'; }
+      }
     }
     if (target) {
       used.add(target.matchKey);
@@ -138,5 +143,5 @@ export function mergeOsm(sirene: Map<string, CollectedRecord>, elements: OsmElem
       if (!target.queries.includes('osm')) target.queries.push('osm');
     } else osmOnly.push(rec);
   }
-  return { osmOnly, bySiret, byProximity };
+  return { osmOnly, bySiret, byProximity, byPosition };
 }

@@ -80,6 +80,7 @@ describe('rapprochement OSM', () => {
     ];
     const m = mergeOsm(sirene, els, AT);
     expect(m.byProximity).toBe(1);
+    expect(m.byPosition).toBe(0);
     const r = sirene.get('siret:00011122200015')!;
     expect(r.sources).toEqual(['sirene', 'osm']);
     expect(r.establishment.osm_ref).toBe('node/1');

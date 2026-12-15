@@ -34,6 +34,8 @@ export interface CollectedRecord {
   queries: string[];
   lat: number | null;
   lon: number | null;
+  /** Méthode de rapprochement OSM ↔ SIRENE, si rapproché. */
+  osmMatch?: 'siret' | 'nom+proximite' | 'position';
 }
 
 export interface SireneQuery {

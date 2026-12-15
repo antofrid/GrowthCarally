@@ -69,7 +69,7 @@ export async function collect(params: JobParams, stats: Stats): Promise<Collecte
       const elements = await fetchOverpass(stats);
       const m = mergeOsm(sirene, elements, new Date().toISOString());
       osmOnly = m.osmOnly;
-      stats.notes.push(`OSM : ${elements.length} objets ; rapprochés par SIRET ${m.bySiret}, par proximité+nom ${m.byProximity} ; OSM seul ${m.osmOnly.length}`);
+      stats.notes.push(`OSM : ${elements.length} objets ; rapprochés par SIRET ${m.bySiret}, par proximité+nom ${m.byProximity}, par position seule ${m.byPosition} ; OSM seul ${m.osmOnly.length}`);
     } catch (e) {
       stats.notes.push(`OSM non collecté : ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -116,7 +116,7 @@ async function main() {
         return {
           job_id: job.id, match_key: r.matchKey, segment: r.segment, display_name: r.displayName.slice(0, 200), city: r.city,
           sources: r.sources, action: known ? 'mise_a_jour' : 'nouveau', excluded_reason: r.excludedReason,
-          payload: { company: r.company, establishment: r.establishment, categories: r.categories, queries: r.queries },
+          payload: { company: r.company, establishment: r.establishment, categories: r.categories, queries: r.queries, osm_match: r.osmMatch ?? null },
         };
       });
       for (let i = 0; i < rows.length; i += 200) {

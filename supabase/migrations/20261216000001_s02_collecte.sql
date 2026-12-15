@@ -195,6 +195,15 @@ begin
     select id into v_company from public.companies where siren = v_siren;
   end if;
 
+  -- Import sans identifiant (CSV) : même nom et même code postal = même fiche.
+  if v_company is null and v_siren is null and v_siret is null and v_osm is null then
+    select co.id, es.id into v_company, v_est from public.companies co
+      left join public.establishments es on es.company_id = co.id
+      where lower(co.legal_name) = lower(c->'fields'->'legal_name'->>'v')
+        and es.postal_code is not distinct from (e->'fields'->'postal_code'->>'v')
+      limit 1;
+  end if;
+
   -- Fiche créée depuis OSM seul, désormais rapprochée d'une entreprise SIRENE.
   if v_est is not null and v_siren is not null then
     select siren into v_cur_siren from public.companies where id = v_company;

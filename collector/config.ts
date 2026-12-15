@@ -52,4 +52,4 @@ area["ISO3166-2"="${OSM_AREA}"]["admin_level"="6"]->.a;
 out center tags;`;
 
 /** Rapprochement OSM ↔ SIRENE. */
-export const MATCH = { nearM: 60, nearSim: 0.34, farM: 200, farSim: 0.6 };
+export const MATCH = { nearM: 60, nearSim: 0.34, farM: 200, farSim: 0.6, aloneM: 30 };

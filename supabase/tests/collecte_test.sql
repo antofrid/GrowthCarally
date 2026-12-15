@@ -70,6 +70,20 @@ do $$ declare r jsonb; begin
   if (select siren from public.companies c join public.establishments e on e.company_id=c.id where e.osm_ref='node/2') <> '000777777' then raise exception 'SIREN non rattaché'; end if;
 end $$;
 
+-- 4b. Import CSV sans identifiant : même nom + code postal → même fiche, pas de doublon.
+insert into public.collection_jobs(id, kind, state) values ('22222222-0000-0000-0000-000000000003','import_csv','terminee');
+insert into public.collection_results(id, job_id, match_key, segment, display_name, sources, payload) values
+ ('33333333-0000-0000-0000-000000000006','22222222-0000-0000-0000-000000000003','import:a','fleet','Livraisons Fictives','{import}',
+  '{"company":{"fields":{"legal_name":{"v":"Livraisons Fictives","src":"import","lvl":"declare"}}},"establishment":{"fields":{"postal_code":{"v":"78000","src":"import","lvl":"declare"}}}}'),
+ ('33333333-0000-0000-0000-000000000007','22222222-0000-0000-0000-000000000003','import:b','fleet','LIVRAISONS FICTIVES','{import}',
+  '{"company":{"fields":{"legal_name":{"v":"LIVRAISONS FICTIVES","src":"import","lvl":"declare"}}},"establishment":{"fields":{"postal_code":{"v":"78000","src":"import","lvl":"declare"},"email":{"v":"contact@exemple.test","src":"import","lvl":"declare"}}}}');
+do $$ declare r jsonb; begin
+  r := public.import_collection_results(array['33333333-0000-0000-0000-000000000006']::uuid[]);
+  r := public.import_collection_results(array['33333333-0000-0000-0000-000000000007']::uuid[]);
+  if (r->>'nouvelles')::int <> 0 then raise exception 'doublon import CSV: %', r; end if;
+  if (select count(*) from public.companies where lower(legal_name)='livraisons fictives') <> 1 then raise exception 'doublon CSV'; end if;
+end $$;
+
 -- 5. Intrus : ne voit ni aperçu ni propositions, l'import ne touche rien.
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c3';
 do $$ declare r jsonb; begin
