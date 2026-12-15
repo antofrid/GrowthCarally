@@ -14,7 +14,7 @@
 - **D-11** Modèles : Opus pour architecture/sécurité/intégrations, Sonnet pour l'exécution ; pas de crédits payants.
 
 ## Décisions validées par Antonio (15/12/2026)
-- **V-01 (Q-01)** CarAlly est sur **Vercel Pro** → Growth = nouveau projet dans l'équipe Vercel Pro existante (0 € supplémentaire dans les crédits inclus ; surveiller l'usage). `growth.carally.fr` en sous-domaine. Gestionnaire DNS de carally.fr : non précisé (à vérifier en S01).
+- **V-01 (Q-01)** CarAlly est sur **Vercel Pro** → Growth = nouveau projet dans l'équipe Vercel Pro existante (0 € supplémentaire dans les crédits inclus ; surveiller l'usage). `growth.carally.fr` en sous-domaine. DNS de carally.fr chez **OVHcloud** → ajouter en S01 un enregistrement CNAME `growth` vers `cname.vercel-dns.com` (gratuit).
 - **V-02 (Q-02)** CarAlly est sur **Supabase Free avec 1 seul projet** → le 2e projet Free est disponible. Création dans une organisation Free séparée (si CarAlly passe en Pro un jour, Growth ne coûtera rien).
 - **V-03 (Q-03)** **Ne pas exclure** les entreprises en opposition à la diffusion commerciale : elles sont conservées et utilisables. Elles restent signalées par un badge ; le risque juridique reste documenté (validation juridique recommandée avant le test commercial).
 - **V-04 (Q-04)** Accès ciblé au dépôt CarAlly autorisé en lecture (quelques fichiers de schéma, S04). Aucune modification sans nouvel accord.
