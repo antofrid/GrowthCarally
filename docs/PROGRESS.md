@@ -24,7 +24,7 @@
 
 ### Actions manuelles nécessaires (Antonio)
 1. GitHub → Settings → Branches : branche par défaut = `main`.
-2. Supabase : suivre `supabase/README.md` (organisation Free séparée, migration, 2 comptes, inscriptions désactivées).
+2. Supabase : projet `GrowthCarally` créé et relié à GitHub (15/12). Réglages : working directory `.`, branche `main`, Deploy to production activé, Automatic branching désactivé ; puis 2 comptes et inscriptions désactivées (`supabase/README.md`).
 3. Vercel (équipe Pro CarAlly) : nouveau projet depuis `antofrid/GrowthCarally`, variables `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`, domaine `growth.carally.fr`.
 4. OVHcloud : CNAME `growth` → `cname.vercel-dns.com`.
 
