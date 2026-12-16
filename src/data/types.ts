@@ -154,7 +154,26 @@ export interface Settings {
   scoring_rules?: Partial<ScoringRules>;
   /** S04 : synchro CarAlly (absent = activée, statuts appliqués). */
   carally_sync?: { enabled: boolean; apply_status: boolean };
+  /** S06 : envoi automatique par Brevo (éteint par défaut, admin seulement). */
+  auto_send?: AutoSendSettings;
 }
+
+export interface AutoSendSettings {
+  enabled: boolean;
+  /** E-mails réels envoyés par jour et par heure (Brevo gratuit : 300/jour par compte). */
+  daily_limit: number;
+  hourly_limit: number;
+  /** Liste non vide : seules ces adresses reçoivent (premier essai vers soi). */
+  allowed_to: string[];
+  /** Plage d'envoi, heure de Paris ; jours ISO (lundi = 1). */
+  from_hour: number;
+  to_hour: number;
+  weekdays: number[];
+}
+
+export const DEFAULT_AUTO_SEND: AutoSendSettings = {
+  enabled: false, daily_limit: 100, hourly_limit: 30, allowed_to: [], from_hour: 9, to_hour: 18, weekdays: [1, 2, 3, 4, 5],
+};
 
 /** Ligne de la liste Prospects (entreprise + établissement principal). */
 export interface ProspectRow {
@@ -364,8 +383,9 @@ export interface Campaign {
   status: CampaignStatus;
   /** Simulation : rien n'est envoyé. */
   simulation: boolean;
-  /** Envoi manuel assisté (S05 bis) : l'utilisateur envoie lui-même (Mail, WhatsApp) puis le confirme. Jamais d'envoi automatique. */
+  /** Envoi manuel assisté (S05 bis) : l'utilisateur envoie lui-même (Mail, WhatsApp) puis le confirme. */
   manual: boolean;
+  /* Ni simulation ni manuel = envoi automatique (S06) : message validé → file → Brevo. */
   /** Plafond propre à la campagne (null = plafond global des paramètres). */
   daily_cap: number | null;
   sender_name: string;
@@ -411,8 +431,12 @@ export interface EmailMessage {
   body: string;
   mode: 'simulation' | 'manuel' | 'reel';
   channel: Channel;
-  status: 'simule' | 'a_envoyer' | 'envoye' | 'erreur';
+  status: 'simule' | 'a_envoyer' | 'en_cours' | 'envoye' | 'erreur' | 'annule';
   sent_at: string;
+  /** S06 : file d'envoi automatique. */
+  queued_at?: string | null;
+  last_error?: string | null;
+  delivery_event?: string | null;
   created_by: string | null;
 }
 
@@ -435,5 +459,7 @@ export interface AddRecipientsSummary {
 }
 export type SkipReason = 'deja' | 'sans_email' | 'archive' | 'statut' | 'exclusion' | 'autre_segment';
 
-export type SendResult = { ok: true; message_id: string } | { ok: false; reason: string };
+export type SendResult = { ok: true; message_id: string; queued?: boolean } | { ok: false; reason: string };
+export type CampaignMode = 'simulation' | 'manuel' | 'auto';
+export const campaignMode = (c: Pick<Campaign, 'simulation' | 'manual'>): CampaignMode => (c.simulation ? 'simulation' : c.manual ? 'manuel' : 'auto');
 export type UnsubscribeResult = 'ok' | 'deja' | 'simulation' | 'invalide';

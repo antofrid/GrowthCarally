@@ -1,0 +1,32 @@
+name: Envoi e-mails
+# S06 — Envoi automatique des messages validés dans l'application, par l'API Brevo.
+# Rien ne part tant que : secret BREVO_API_KEY absent, OU paramètre « Envoi automatique » éteint (Paramètres),
+# OU aucune campagne « Envoi automatique » active avec des messages validés. Hors 9 h–18 h en semaine : rien.
+# - schedule : toutes les 30 min de 8 h à 18 h (heure d'hiver) en semaine (~15 s par passage).
+# - workflow_dispatch : lancement manuel.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 7-17 * * 1-5"
+permissions:
+  contents: read
+concurrency:
+  group: envoi
+  cancel-in-progress: false
+jobs:
+  envoi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Envoi
+        run: node collector/envoi.ts
+        env:
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          SENDER_EMAIL: ${{ vars.SENDER_EMAIL }}
+          REPLY_TO: ${{ vars.REPLY_TO }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

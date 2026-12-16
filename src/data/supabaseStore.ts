@@ -272,8 +272,9 @@ export class SupabaseStore implements DataStore {
   async listCampaigns() { return check<Campaign[]>(await this.sb.from('campaigns').select('*').order('created_at', { ascending: false })); }
   async getCampaign(id: string) { return check<Campaign | null>(await this.sb.from('campaigns').select('*').eq('id', id).maybeSingle()); }
   async saveCampaign(c: Parameters<DataStore['saveCampaign']>[0]) {
-    const { id, created_at: _c, updated_at: _u, simulation: _s, manual, ...rest } = c;
+    const { id, created_at: _c, updated_at: _u, simulation: _s, manual, auto, ...rest } = c;
     if (id) { check(await this.sb.from('campaigns').update(rest).eq('id', id)); return id; }
+    if (auto) return check<{ id: string }>(await this.sb.from('campaigns').insert({ ...rest, simulation: false, manual: false }).select('id').single()).id;
     if (manual) return check<{ id: string }>(await this.sb.from('campaigns').insert({ ...rest, simulation: false, manual: true }).select('id').single()).id;
     return check<{ id: string }>(await this.sb.from('campaigns').insert(rest).select('id').single()).id;
   }
@@ -327,6 +328,7 @@ export class SupabaseStore implements DataStore {
   async simulateTime(campaignId: string, days: number) {
     return check<number>(await this.sb.rpc('campaign_simulate_time', { p_campaign: campaignId, p_days: days }));
   }
+  async cancelQueued(messageId: string) { return check<boolean>(await this.sb.rpc('auto_send_cancel', { p_message: messageId })); }
   async listMessages(f: { campaignId?: string; companyId?: string }) {
     let q = this.sb.from('email_messages').select('*').order('sent_at', { ascending: false }).limit(500);
     if (f.campaignId) q = q.eq('campaign_id', f.campaignId);
