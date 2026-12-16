@@ -3,7 +3,7 @@ import type {
   EditableEstablishmentField, FleetInfo, Interaction, NewCompany, ProspectFilters, ProspectRow,
   Segment, Settings, SavedView, ViewState, BulkPatch, Task, CollectionJob, CollectionResult, ResultFilters, ImportSummary, FieldProposal, NewResult,
   CarallyAccount, SyncRun,
-  EmailTemplate, Campaign, CampaignRecipient, EmailMessage, Suppression, AddRecipientsSummary, SendResult, UnsubscribeResult,
+  EmailTemplate, Campaign, CampaignRecipient, EmailMessage, Suppression, AddRecipientsSummary, SendResult, UnsubscribeResult, Channel,
 } from './types';
 
 /** Interface commune au mode démo (navigateur) et au mode Supabase. */
@@ -78,8 +78,8 @@ export interface DataStore {
   /** Arrêt manuel ou « a répondu » (arrête la séquence). */
   stopRecipient(id: string, state: 'repondu' | 'arrete', reason: string): Promise<void>;
   removeRecipient(id: string): Promise<void>;
-  /** Validation individuelle (niveau 1) : enregistre le message simulé si toutes les règles sont respectées. */
-  recordSend(recipientId: string, subject: string, body: string): Promise<SendResult>;
+  /** Validation individuelle (niveau 1) : enregistre le message (simulé, ou envoyé à la main en envoi manuel) si toutes les règles sont respectées. */
+  recordSend(recipientId: string, subject: string, body: string, channel?: Channel): Promise<SendResult>;
   /** Simulation : avance le temps de la campagne (rend dues les relances). */
   simulateTime(campaignId: string, days: number): Promise<number>;
   listMessages(f: { campaignId?: string; companyId?: string }): Promise<EmailMessage[]>;

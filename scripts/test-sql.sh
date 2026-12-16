@@ -20,6 +20,7 @@ for f in supabase/migrations/*.sql; do "${PSQL[@]}" -d growth_test -f "$f"; done
 "${PSQL[@]}" -d growth_test -t -f supabase/tests/carally_sync_test.sql >/tmp/carally_sync_test.out
 tail -1 /tmp/carally_sync_test.out
 "${PSQL[@]}" -d growth_test -t -f supabase/tests/campagnes_test.sql
+"${PSQL[@]}" -d growth_test -t -f supabase/tests/envoi_manuel_test.sql
 # Script côté CarAlly (S04) : base séparée, tables CarAlly minimales et fictives.
 "${PSQL[@]}" -c "create database carally_test"
 "${PSQL[@]}" -d carally_test -f supabase/tests/carally_side_stub.sql

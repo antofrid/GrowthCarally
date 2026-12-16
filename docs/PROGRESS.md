@@ -1,6 +1,35 @@
 # Avancement
 
-## État au 15/12/2026 — Session S05 (campagnes e-mail en simulation)
+## État au 16/12/2026 — Session S05 bis (envoi manuel assisté)
+
+### Demande et décisions d'Antonio (16/12)
+- Envoyer, pendant son voyage du 22/12 au 10/01, à des entreprises qu'il connaît autour de lui, puis automatiser à son retour. Choix : **envoi manuel assisté** (D-37).
+- Nouveaux textes des 6 modèles ; offre de lancement « commissions offertes à tous les réparateurs, sans limite de réservations, sans date de fin » dans les 3 mails réparateurs, avec un lien vers https://carally.fr/reparateurs ; signature « L'équipe CarAlly » (`supabase/manual/modeles-2026-12-16.sql`, à lancer par Antonio).
+- CarAlly (lecture seule) : l'interrupteur « commissions offertes à tous » existe (D-070, `/admin/commissions-offertes`) et a été activé en production le 12/12 selon le journal de CarAlly. Le parcours de réservation suit (confirmation sans paiement, e-mail adapté). **Incohérence signalée** : la page `/reparateurs` et les questions R4/R9 de la FAQ disent « réglez la commission par carte » ; Antonio choisit de **laisser comme ça** (aucune modification de CarAlly).
+- Correction : carally.fr n'a pas de boîte OVH (`contact@` est une redirection vers Gmail ; CarAlly envoie par Brevo). L'envoi automatique futur passera plutôt par Brevo (D-36 corrigée).
+
+### Réalisé
+- Migration `20261219000001_s05b_envoi_manuel.sql` : `campaigns.manual` (mode figé à la création, contrainte `campaigns_no_auto_send` : simulation ou manuel, jamais automatique) ; destinataire joignable par e-mail **ou** portable (`fr_mobile`, format 336…/337…) ; `email_messages.channel` (email, whatsapp) et mode `manuel` ; `campaign_record_send(…, p_channel)` : en manuel, message `envoye` et ligne dans l'historique de la fiche (`email_envoye` ou `sms_manuel`) ; désinscription d'un destinataire WhatsApp seul → exclusion par SIREN.
+- Écrans : choix « Simulation » ou « Envoi manuel » à la création ; en envoi manuel, « Ouvrir dans Mail » (mailto prérempli), « Ouvrir dans WhatsApp » (wa.me prérempli), « Copier le texte », puis « J'ai envoyé l'e-mail / sur WhatsApp » ; coordonnées (e-mail, WhatsApp) dans la liste ; relances J7/J15 dans « À valider ».
+- Démo : portables fictifs (tranche 06 39 98 réservée à la fiction par l'ARCEP).
+
+### Tests
+- `npm run typecheck` OK ; `npm test` 78/78 ; `npm run build` OK ; `npm run test:sql` : tous les groupes + `envoi_manuel_test.sql` (4 groupes : `fr_mobile`, refus de l'envoi automatique, mode figé, ajout e-mail/portable, WhatsApp sans e-mail, historique, J7, temps simulé refusé, désinscription réelle par adresse et par SIREN, anon sans lecture).
+- Playwright iPhone 13, mode démo : création « Envoi manuel », ajout (7 ajoutées), activation, lien WhatsApp et lien Mail préremplis, « J'ai envoyé sur WhatsApp » enregistré ; 0 erreur console.
+- Non testé : ouverture réelle de Mail/WhatsApp sur l'iPhone d'Antonio, base réelle (migration à appliquer).
+
+### Actions manuelles (Antonio)
+1. Fusionner la PR, puis lancer le court bloc fourni dans le fil (SQL Editor de **GrowthCarally**) : migration S05 bis + enregistrement dans `supabase_migrations.schema_migrations`.
+2. Lancer le bloc des nouveaux textes (`modeles-2026-12-16.sql`) s'il ne l'a pas déjà fait.
+3. Créer une campagne « Envoi manuel » sur https://growth.carally.fr/campagnes, ajouter les entreprises connues depuis https://growth.carally.fr/prospects, l'activer, faire un premier envoi vers lui-même pour vérifier.
+
+### Prochaine étape
+Retour le 10/01 : envoi automatique par Brevo (accord écrit requis), lecture des réponses, grande campagne.
+
+### Prompt de reprise
+« Session S06 CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md. S05 bis livrée : envoi manuel assisté (migration s05b_envoi_manuel, D-37). Vérifie d'abord les envois manuels faits pendant le voyage (email_messages mode manuel) et les réponses notées. Ensuite, et seulement avec l'accord écrit d'Antonio : envoi automatique par Brevo (carally.fr déjà authentifié SPF/DKIM/DMARC chez Brevo pour CarAlly ; expéditeur dédié à la prospection), plafond, désinscription en un clic. Rappel : toute migration doit être appliquée à la main dans le SQL Editor du projet GrowthCarally ; depuis l'iPhone, fournir un court bloc qui télécharge le SQL depuis GitHub avec l'extension http. »
+
+## Historique — Session S05 (campagnes e-mail en simulation)
 
 ### Constaté avant la session
 - Synchro CarAlly réelle réussie le 15/12 (2 comptes lus, 0 rapproché) ; non revérifiée depuis le cloud (pas d'accès à la base).

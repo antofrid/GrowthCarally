@@ -3,8 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { useStore } from '../data/context';
 import type { Campaign, CampaignRecipient, EmailTemplate, RecipientState } from '../data/types';
 import {
-  buildVars, CAMPAIGN_STATUS_LABELS, checkSteps, isDue, isPersonalEmail, RECIPIENT_STATE_LABELS, renderEmail, unsubscribeUrl,
+  buildVars, CAMPAIGN_STATUS_LABELS, checkSteps, formatMobile, isDue, isPersonalEmail, mailtoUrl, RECIPIENT_STATE_LABELS, renderEmail, unsubscribeUrl, whatsappUrl,
 } from '../lib/campaigns';
+import type { Channel } from '../data/types';
 import { useAsync } from '../lib/useAsync';
 import { SEGMENT_LABELS } from './ProspectsPage';
 import { SimulationBanner } from './CampagnesPage';
@@ -59,8 +60,8 @@ export function CampaignPage() {
         <div className="spacer" />
         {(c.status === 'brouillon' || c.status === 'en_pause') && (
           <button className="primary" disabled={stepProblems.length > 0} title={stepProblems.join(' ')}
-            onClick={() => void act(async () => { await store.setCampaignStatus(c.id, 'active'); return 'Campagne active (simulation) : les messages dus apparaissent dans « À valider ».'; })}>
-            {c.status === 'brouillon' ? 'Activer (simulation)' : 'Reprendre'}
+            onClick={() => void act(async () => { await store.setCampaignStatus(c.id, 'active'); return `Campagne active${c.manual ? '' : ' (simulation)'} : les messages dus apparaissent dans « À valider ».`; })}>
+            {c.status === 'brouillon' ? (c.manual ? 'Activer' : 'Activer (simulation)') : 'Reprendre'}
           </button>
         )}
         {c.status === 'active' && (
@@ -72,13 +73,13 @@ export function CampaignPage() {
           <button className="link" onClick={() => { if (window.confirm('Terminer la campagne ? Elle ne pourra plus être relancée.')) void act(async () => { await store.setCampaignStatus(c.id, 'terminee'); }); }}>Terminer</button>
         )}
       </div>
-      <SimulationBanner />
+      <SimulationBanner manual={c.manual} />
       {msg && <p className={msg.ok ? 'ok' : 'error'} role="status">{msg.text}</p>}
 
       <div className="card stack">
         <div className="campaign-meta">
           <span><strong>Séquence :</strong> {c.steps.map((s) => `J${s.day} · ${d.templates.find((t) => t.id === s.template_id)?.name ?? '?'}`).join(' → ') || '—'}</span>
-          <span><strong>Plafond :</strong> {d.today} / {cap} aujourd’hui</span>
+          <span><strong>Plafond :</strong> {cap} messages par jour</span>
           <span><strong>Expéditeur :</strong> {c.sender_name}</span>
         </div>
         {stepProblems.length > 0 && <p className="error small">{stepProblems.join(' ')}</p>}
@@ -105,7 +106,7 @@ export function CampaignPage() {
 
       <div className="table-wrap stack-sm">
         <table>
-          <thead><tr><th>Entreprise</th><th>Adresse</th><th>Étape</th><th>État</th><th /></tr></thead>
+          <thead><tr><th>Entreprise</th><th>Coordonnées</th><th>Étape</th><th>État</th><th /></tr></thead>
           <tbody>
             {shown.length === 0 && recipients.length > 0 && <tr><td colSpan={5} className="muted">Aucun destinataire pour ce filtre.</td></tr>}
             {shown.map((r) => (
@@ -127,7 +128,7 @@ export function CampaignPage() {
         <div className="stack">
           {d.messages.map((m) => (
             <div key={m.id} className="card">
-              <div className="small muted">{fmt(m.sent_at)} · étape {m.step + 1} · à <code>{m.to_email}</code> · {m.mode === 'simulation' ? 'simulation (non envoyé)' : m.status}</div>
+              <div className="small muted">{fmt(m.sent_at)} · étape {m.step + 1} · {m.channel === 'whatsapp' ? 'WhatsApp' : 'e-mail'} à <code>{m.to_email}</code> · {m.mode === 'simulation' ? 'simulation (non envoyé)' : 'envoyé par vous'}</div>
               <strong>{m.subject}</strong>
               <pre className="email-body">{m.body}</pre>
             </div>
@@ -153,7 +154,10 @@ function RecipientRow({ r, campaign, templates, open, onToggle, onDone }: {
           {r.city && <span className="muted small"> · {r.city}</span>}
           {r.opposition && <span className="badge warn" title="Opposition à la prospection déclarée dans SIRENE (conservé, V-03)">Opposition</span>}
         </td>
-        <td data-label="Adresse"><code>{r.email}</code>{isPersonalEmail(r.email) && <span className="badge" title="Messagerie grand public">perso</span>}</td>
+        <td data-label="Coordonnées">
+          {r.email && <div><code>{r.email}</code>{isPersonalEmail(r.email) && <span className="badge" title="Messagerie grand public">perso</span>}</div>}
+          {r.phone && <div className="small">WhatsApp : {formatMobile(r.phone)}</div>}
+        </td>
         <td data-label="Étape">{step ? `${r.next_step + 1}/${campaign.steps.length} (J${step.day})` : `${campaign.steps.length}/${campaign.steps.length}`}
           {r.state === 'actif' && r.next_due_at && !due && <div className="muted small">dû le {new Date(r.next_due_at).toLocaleDateString('fr-FR')}</div>}
         </td>
@@ -186,30 +190,53 @@ function Preview({ r, campaign, template, onDone }: { r: CampaignRecipient; camp
   const [subject, setSubject] = useState(rendered?.subject ?? '');
   const [body, setBody] = useState(rendered?.body ?? '');
   const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState<Channel | null>(null);
+  const [copied, setCopied] = useState(false);
   useEffect(() => { setSubject(rendered?.subject ?? ''); setBody(rendered?.body ?? ''); }, [rendered]);
   if (!template || !rendered) return <p className="error">Modèle introuvable pour cette étape.</p>;
   const leftover = /\{\{\s*[a-z_]+\s*\}\}/i.test(subject + body);
 
-  async function validate() {
+  async function validate(channel: Channel) {
     setBusy(true);
     try {
-      const res = await store.recordSend(r.id, subject, body);
-      onDone(res.ok ? `Validé (simulation) : message enregistré pour ${r.company_name}, rien n’a été envoyé.` : `Non validé : ${res.reason}`, res.ok, res.ok);
+      const res = await store.recordSend(r.id, subject, body, channel);
+      const ok = campaign.manual ? `Envoi enregistré pour ${r.company_name} (${channel === 'whatsapp' ? 'WhatsApp' : 'e-mail'}), noté dans l’historique de la fiche.`
+        : `Validé (simulation) : message enregistré pour ${r.company_name}, rien n’a été envoyé.`;
+      onDone(res.ok ? ok : `Non enregistré : ${res.reason}`, res.ok, res.ok);
     } catch (e) { onDone((e as Error).message, false, false); } finally { setBusy(false); }
   }
+  const ready = !busy && !leftover && !!subject.trim() && body.includes(r.unsubscribe_token);
+
 
   return (
     <div className="stack preview">
-      <div className="small muted">À : <code>{r.email}</code> · De : {campaign.sender_name} (adresse @carally.fr à configurer) · Modèle : {template.name}</div>
+      <div className="small muted">À : {r.email ? <code>{r.email}</code> : null}{r.email && r.phone ? ' ou ' : ''}{r.phone ? `WhatsApp ${formatMobile(r.phone)}` : ''} · Signature : {campaign.sender_name} · Modèle : {template.name}</div>
       {rendered.problems.length > 0 && <p className="error small">{rendered.problems.join(' · ')} : corrigez le texte ci-dessous ou la fiche.</p>}
       <label>Objet<input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></label>
       <label>Message (modifiable pour ce destinataire)<textarea rows={14} value={body} onChange={(e) => setBody(e.target.value)} /></label>
       {!body.includes(r.unsubscribe_token) && <p className="error small">Le lien de désinscription doit rester dans le message.</p>}
-      <div className="actions">
-        <button className="primary" disabled={busy || leftover || !subject.trim() || !body.includes(r.unsubscribe_token)} onClick={() => void validate()}>
-          Valider (simulation, aucun envoi)
-        </button>
-      </div>
+      {campaign.manual ? (
+        <div className="stack">
+          <div className="actions send-actions">
+            {r.email && <a className={`button primary${ready ? '' : ' disabled'}`} href={ready ? mailtoUrl(r.email, subject, body) : undefined}
+              onClick={() => setOpened('email')}>Ouvrir dans Mail</a>}
+            {r.phone && <a className={`button primary${ready ? '' : ' disabled'}`} href={ready ? whatsappUrl(r.phone, `${subject}\n\n${body}`) : undefined}
+              target="_blank" rel="noreferrer" onClick={() => setOpened('whatsapp')}>Ouvrir dans WhatsApp</a>}
+            <button disabled={!ready} onClick={() => void navigator.clipboard?.writeText(`${subject}\n\n${body}`).then(() => setCopied(true))}>{copied ? 'Texte copié' : 'Copier le texte'}</button>
+          </div>
+          <p className="muted small">Envoyez le message, puis revenez ici pour confirmer :</p>
+          <div className="actions send-actions">
+            {r.email && <button className={opened === 'email' ? 'primary' : ''} disabled={!ready} onClick={() => void validate('email')}>J’ai envoyé l’e-mail</button>}
+            {r.phone && <button className={opened === 'whatsapp' ? 'primary' : ''} disabled={!ready} onClick={() => void validate('whatsapp')}>J’ai envoyé sur WhatsApp</button>}
+          </div>
+        </div>
+      ) : (
+        <div className="actions">
+          <button className="primary" disabled={!ready} onClick={() => void validate(r.email ? 'email' : 'whatsapp')}>
+            Valider (simulation, aucun envoi)
+          </button>
+        </div>
+      )}
     </div>
   );
 }

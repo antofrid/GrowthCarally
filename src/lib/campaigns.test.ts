@@ -4,7 +4,7 @@ import { DEMO_ADMIN_ID, DEMO_MEMBER_ID } from '../demo/seed';
 import type { Contact, Establishment } from '../data/types';
 import { DEFAULT_TEMPLATES } from './defaultTemplates';
 import {
-  afterSend, buildVars, checkSteps, checkTemplate, cleanEmail, findSuppression, isDue, parisDayStart, pickEmail, renderEmail, unsubscribeUrl,
+  afterSend, buildVars, checkSteps, checkTemplate, cleanEmail, findSuppression, formatMobile, frMobile, isDue, mailtoUrl, parisDayStart, pickEmail, renderEmail, unsubscribeUrl, whatsappUrl,
 } from './campaigns';
 
 class Mem implements KeyValueStorage {
@@ -97,7 +97,7 @@ describe('campagne en mode démo (simulation)', () => {
     expect((await store.addRecipients(id, [rows[0].company.id])).added).toBe(0);
 
     let rec = await store.listRecipients(id);
-    const [a, b] = rec;
+    const [a, b] = rec.filter((r) => r.email);
     const body = (r: typeof a) => `Corps ${unsubscribeUrl('https://x', r.unsubscribe_token)}`;
     expect(await store.recordSend(a.id, 'Objet', body(a))).toMatchObject({ ok: false });   // brouillon
     await store.setCampaignStatus(id, 'active');
@@ -117,11 +117,11 @@ describe('campagne en mode démo (simulation)', () => {
     await store.setStatus(b.company_id, inscrit.id);
     rec = await store.listRecipients(id);
     expect(rec.find((r) => r.id === b.id)).toMatchObject({ state: 'arrete', stop_reason: 'Statut : Inscrit sur CarAlly' });
-    const c = rec.find((r) => r.state === 'actif')!;
-    await store.addSuppression({ kind: 'email', value: c.email.toUpperCase(), reason: 'demande_suppression', note: null });
+    const c = rec.find((r) => r.state === 'actif' && r.email)!;
+    await store.addSuppression({ kind: 'email', value: c.email!.toUpperCase(), reason: 'demande_suppression', note: null });
     expect((await store.listRecipients(id)).find((r) => r.id === c.id)?.state).toBe('arrete');
     await expect(store.removeRecipient(a.id)).rejects.toThrow(/Retrait impossible/);
-    await expect(store.addSuppression({ kind: 'email', value: c.email, reason: 'manuel', note: null })).rejects.toThrow(/déjà/);
+    await expect(store.addSuppression({ kind: 'email', value: c.email!, reason: 'manuel', note: null })).rejects.toThrow(/déjà/);
 
     // Pause : plus aucune validation ; membre : ne retire pas d'exclusion.
     await store.setCampaignStatus(id, 'en_pause');
@@ -137,8 +137,46 @@ describe('campagne en mode démo (simulation)', () => {
     const id = await store.saveCampaign({ name: 'Cap', segment: 'repairer', steps: [{ day: 0, template_id: t.id }], daily_cap: 1 });
     await store.addRecipients(id, (await store.listProspects({ segment: 'repairer' })).map((r) => r.company.id));
     await store.setCampaignStatus(id, 'active');
-    const [a, b] = await store.listRecipients(id);
+    const [a, b] = (await store.listRecipients(id)).filter((r) => r.email);
     expect(await store.recordSend(a.id, 'O', `x ${a.unsubscribe_token}`)).toMatchObject({ ok: true });
     expect(await store.recordSend(b.id, 'O', `x ${b.unsubscribe_token}`)).toMatchObject({ ok: false, reason: 'Plafond du jour atteint (1)' });
+  });
+});
+
+describe('envoi manuel assisté', () => {
+  it('portables, liens préremplis', () => {
+    expect(frMobile('06 12 34 56 78')).toBe('33612345678');
+    expect(frMobile('+33 7 98 76 54 32')).toBe('33798765432');
+    expect(frMobile('01 30 00 00 00')).toBeNull();
+    expect(formatMobile('33612345678')).toBe('+33 6 12 34 56 78');
+    expect(whatsappUrl('33612345678', 'Bonjour & à bientôt')).toBe('https://wa.me/33612345678?text=Bonjour%20%26%20%C3%A0%20bient%C3%B4t');
+    expect(mailtoUrl('a@b.fr', 'Objet', 'L1\nL2')).toBe('mailto:a%40b.fr?subject=Objet&body=L1%0AL2');
+    const est = { id: 'e', company_id: 'c', is_head_office: true, email: null, phone: '07 11 22 33 44' } as unknown as Establishment;
+    expect(pickEmail([], [est])).toMatchObject({ email: null, phone: '33711223344' });
+  });
+
+  it('campagne manuelle : WhatsApp seul, historique, désinscription réelle', async () => {
+    let user = DEMO_ADMIN_ID;
+    const store = new DemoStore(new Mem(), () => user);
+    const [t] = (await store.listTemplates()).filter((x) => x.segment === 'repairer');
+    const id = await store.saveCampaign({ name: 'Voyage', segment: 'repairer', steps: [{ day: 0, template_id: t.id }, { day: 7, template_id: t.id }], manual: true });
+    const camp = (await store.getCampaign(id))!;
+    expect(camp).toMatchObject({ simulation: false, manual: true });
+    await store.addRecipients(id, (await store.listProspects({ segment: 'repairer' })).map((r) => r.company.id));
+    await store.setCampaignStatus(id, 'active');
+    const rec = await store.listRecipients(id);
+    const wa = rec.find((r) => r.phone && !r.email)!;
+    expect(wa).toBeTruthy();
+    expect(await store.recordSend(wa.id, 'O', `x ${wa.unsubscribe_token}`, 'email')).toMatchObject({ ok: false });
+    expect(await store.recordSend(wa.id, 'O', `x ${wa.unsubscribe_token}`, 'whatsapp')).toMatchObject({ ok: true });
+    const [m] = await store.listMessages({ campaignId: id });
+    expect(m).toMatchObject({ mode: 'manuel', status: 'envoye', channel: 'whatsapp' });
+    const detail = (await store.getCompany(wa.company_id))!;
+    expect(detail.interactions.some((i) => i.kind === 'sms_manuel' && i.content?.includes('Campagne « Voyage », étape 1/2 (WhatsApp)'))).toBe(true);
+    await expect(store.simulateTime(id, 7)).rejects.toThrow(/réelle/);
+    expect(await store.unsubscribe(wa.unsubscribe_token)).toBe('ok');
+    expect(await store.unsubscribe(wa.unsubscribe_token)).toBe('deja');
+    expect((await store.listRecipients(id)).find((r) => r.id === wa.id)?.state).toBe('arrete');
+    user = DEMO_MEMBER_ID;
   });
 });

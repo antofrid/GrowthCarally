@@ -71,7 +71,7 @@ do $$ declare t0 uuid; t7 uuid; c uuid; r jsonb; begin
   exception when insufficient_privilege then null; end;
   -- Campagne réelle impossible.
   begin update public.campaigns set simulation = false where id = c; raise exception 'réel permis';
-  exception when check_violation then null; end;
+  exception when others then if sqlerrm = 'réel permis' then raise; end if; end;
 end $$;
 
 -- 3. Envoi simulé : refusé en brouillon, puis séquence J0 → J7, plafond, pause.
@@ -141,26 +141,6 @@ do $$ begin
 exception when insufficient_privilege then raise exception 'anon ne peut pas appeler unsubscribe';
 end $$;
 reset role;
--- Réel (simulé par le propriétaire de la base, hors contrainte) : la désinscription exclut l'adresse et arrête tout.
-alter table public.campaigns drop constraint campaigns_simulation_only;
-update public.campaigns set simulation = false;
-set role anon;
-do $$ declare tok uuid; begin
-  select v into tok from pg_temp.ids where k = 'tokA';
-  if public.unsubscribe(tok) <> 'ok' then raise exception 'désinscription'; end if;
-  if public.unsubscribe(tok) <> 'deja' then raise exception 'désinscription x2'; end if;
-end $$;
-do $$ begin
-  perform 1 from public.suppression_list; raise exception 'anon lit les exclusions';
-exception when insufficient_privilege then null; end $$;
-reset role;
-do $$ begin
-  if not exists (select 1 from public.suppression_list where kind='email' and value='jean@garage-a.example' and reason='desinscription') then raise exception 'exclusion absente'; end if;
-  if not exists (select 1 from public.interactions where company_id='66666666-0000-0000-0000-00000000000a' and kind='objection') then raise exception 'historique désinscription'; end if;
-end $$;
-update public.campaigns set simulation = true;
-alter table public.campaigns add constraint campaigns_simulation_only check (simulation);
-
 -- 6. Admin : peut retirer une exclusion.
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000006a1';

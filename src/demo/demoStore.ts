@@ -8,7 +8,7 @@ import { matchesFilters } from '../lib/filters';
 import { buildSeed, DEMO_VERSION, type DemoState } from './seed';
 import type { CarallyAccount } from '../data/types';
 import { isActive, isLinked, matchAccount, targetStatus } from '../lib/carally';
-import type { AddRecipientsSummary, Campaign, CampaignRecipient, EmailTemplate, SendResult, Suppression, UnsubscribeResult } from '../data/types';
+import type { AddRecipientsSummary, Campaign, CampaignRecipient, Channel, EmailTemplate, SendResult, Suppression, UnsubscribeResult } from '../data/types';
 import { afterSend, blockReason, cleanEmail, companyLabel, findSuppression, isDue, parisDayStart, pickEmail } from '../lib/campaigns';
 import { DEFAULT_TEMPLATES } from '../lib/defaultTemplates';
 
@@ -503,10 +503,11 @@ export class DemoStore implements DataStore {
   async getCampaign(id: string) { return clone(this.camps().find((c) => c.id === id) ?? null); }
   async saveCampaign(c: Parameters<DataStore['saveCampaign']>[0]) {
     const ex = c.id && this.camps().find((x) => x.id === c.id);
-    const { simulation: _s, ...rest } = c;
+    const { simulation: _s, manual, ...rest } = c;
+    // Le mode (simulation ou envoi manuel) est fixé à la création, comme en base.
     if (ex) { Object.assign(ex, rest, { updated_at: now() }); this.persist(); return ex.id; }
     const rec: Campaign = { status: 'brouillon', daily_cap: null, sender_name: 'L’équipe CarAlly', signup_url: 'https://carally.fr',
-      ...rest, simulation: true, id: uid(), created_at: now(), updated_at: now() };
+      ...rest, simulation: !manual, manual: !!manual, id: uid(), created_at: now(), updated_at: now() };
     this.camps().push(rec); this.persist(); return rec.id;
   }
   async setCampaignStatus(id: string, status: Campaign['status']) {
@@ -531,7 +532,7 @@ export class DemoStore implements DataStore {
       if (why?.startsWith('Statut')) { skip('statut'); continue; }
       if (why?.startsWith('Exclusion')) { skip('exclusion'); continue; }
       if (!picked) { skip('sans_email'); continue; }
-      this.recips().push({ id: uid(), campaign_id: campaignId, company_id: id, contact_id: picked.contact_id, email: picked.email,
+      this.recips().push({ id: uid(), campaign_id: campaignId, company_id: id, contact_id: picked.contact_id, email: picked.email, phone: picked.phone,
         next_step: 0, next_due_at: now(), state: 'actif', stop_reason: null, opposition: c.opposition_prospection,
         unsubscribe_token: uid(), added_at: now(), last_sent_at: null });
       out.added++;
@@ -557,30 +558,40 @@ export class DemoStore implements DataStore {
     if (this.msgs().some((m) => m.recipient_id === id)) throw new Error('Retrait impossible : un message a déjà été enregistré pour ce destinataire (utilisez « Arrêter »).');
     this.s.recipients = this.recips().filter((r) => r.id !== id); this.persist();
   }
-  async recordSend(recipientId: string, subject: string, body: string): Promise<SendResult> {
+  async recordSend(recipientId: string, subject: string, body: string, channel: Channel = 'email'): Promise<SendResult> {
     const r = this.recips().find((x) => x.id === recipientId);
     if (!r) throw new Error('Destinataire introuvable');
     const camp = this.camps().find((c) => c.id === r.campaign_id)!;
     if (camp.status !== 'active') return { ok: false, reason: `Campagne non active (${camp.status})` };
     if (r.state !== 'actif') return { ok: false, reason: 'Destinataire hors séquence' };
     if (!isDue(r)) return { ok: false, reason: 'Étape pas encore due' };
-    if (!camp.simulation) throw new Error('Envoi réel non disponible (S05 : simulation uniquement)');
+    if (!camp.simulation && !camp.manual) throw new Error('Envoi automatique non disponible');
+    if (channel === 'email' && !r.email) return { ok: false, reason: 'Pas d’adresse e-mail pour ce destinataire' };
+    if (channel === 'whatsapp' && !r.phone) return { ok: false, reason: 'Pas de portable pour ce destinataire' };
+    const mode = camp.simulation ? 'simulation' : 'manuel';
     const why = this.blockFor(r.company_id, r.email);
     if (why) { Object.assign(r, { state: 'arrete', stop_reason: why, next_due_at: null }); this.persist(); return { ok: false, reason: why }; }
     const cap = camp.daily_cap ?? this.s.settings.email_daily_cap ?? 20;
-    if ((await this.countMessagesToday()) >= cap) return { ok: false, reason: `Plafond du jour atteint (${cap})` };
+    const start = parisDayStart().getTime();
+    if (this.msgs().filter((m) => m.mode === mode && new Date(m.sent_at).getTime() >= start).length >= cap) return { ok: false, reason: `Plafond du jour atteint (${cap})` };
     if (!camp.steps[r.next_step]) return { ok: false, reason: 'Aucune étape à envoyer' };
     if (!subject.trim() || subject.length > 200) throw new Error('Objet invalide');
     if (!body.includes(r.unsubscribe_token)) throw new Error('Lien de désinscription absent du message');
     const id = uid(); const at = new Date();
-    this.msgs().push({ id, campaign_id: camp.id, recipient_id: r.id, company_id: r.company_id, step: r.next_step, to_email: r.email,
-      subject: subject.trim(), body, mode: 'simulation', status: 'simule', sent_at: at.toISOString(), created_by: this.me() });
+    this.msgs().push({ id, campaign_id: camp.id, recipient_id: r.id, company_id: r.company_id, step: r.next_step,
+      to_email: channel === 'whatsapp' ? `+${r.phone}` : r.email!, channel,
+      subject: subject.trim(), body, mode, status: mode === 'simulation' ? 'simule' : 'envoye', sent_at: at.toISOString(), created_by: this.me() });
+    if (mode === 'manuel') {
+      this.s.interactions.push({ id: uid(), company_id: r.company_id, kind: channel === 'whatsapp' ? 'sms_manuel' : 'email_envoye', occurred_at: at.toISOString(),
+        author_id: this.me(), content: `Campagne « ${camp.name} », étape ${r.next_step + 1}/${camp.steps.length} (${channel === 'whatsapp' ? 'WhatsApp' : 'e-mail'}) : ${subject.trim()}` });
+    }
     Object.assign(r, afterSend(camp.steps, r.next_step, at), { last_sent_at: at.toISOString() });
     this.persist();
     return { ok: true, message_id: id };
   }
   async simulateTime(campaignId: string, days: number) {
     if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error('Entre 1 et 30 jours');
+    if (!this.camps().find((c) => c.id === campaignId)?.simulation) throw new Error('Campagne réelle : impossible');
     let n = 0;
     for (const r of this.recips()) {
       if (r.campaign_id !== campaignId || r.state !== 'actif' || !r.next_due_at) continue;
@@ -615,8 +626,22 @@ export class DemoStore implements DataStore {
   async unsubscribe(token: string): Promise<UnsubscribeResult> {
     const r = this.recips().find((x) => x.unsubscribe_token === token);
     if (!r) return 'invalide';
-    // Toutes les campagnes du mode démo sont en simulation : rien n'est enregistré.
-    return this.camps().find((c) => c.id === r.campaign_id)?.simulation === false ? 'ok' : 'simulation';
+    if (this.camps().find((c) => c.id === r.campaign_id)?.simulation !== false) return 'simulation';
+    const siren = this.s.companies.find((c) => c.id === r.company_id)?.siren ?? null;
+    const [kind, value] = r.email ? ['email', r.email] as const : siren ? ['siren', siren] as const : [null, null];
+    if (!kind) {
+      const active = this.recips().filter((x) => x.company_id === r.company_id && x.state === 'actif');
+      if (!active.length) return 'deja';
+      active.forEach((x) => Object.assign(x, { state: 'arrete', stop_reason: 'Désinscription', next_due_at: null }));
+    } else {
+      if (this.supps().some((x) => x.kind === kind && x.value === value)) return 'deja';
+      this.supps().push({ id: uid(), kind, value, reason: 'desinscription', note: 'Lien de désinscription', created_at: now() });
+    }
+    this.s.interactions.push({ id: uid(), company_id: r.company_id, kind: 'objection', occurred_at: now(), author_id: null,
+      content: `Désinscription (lien du message) : ${r.email ?? 'WhatsApp'}` });
+    this.persist();
+    this.sweepStops();
+    return 'ok';
   }
 }
 
