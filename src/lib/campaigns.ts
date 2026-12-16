@@ -12,7 +12,7 @@ export const RECIPIENT_STATE_LABELS: Record<RecipientState, string> = {
   actif: 'En séquence', termine: 'Séquence terminée', repondu: 'A répondu', arrete: 'Arrêté',
 };
 export const SKIP_LABELS: Record<SkipReason, string> = {
-  deja: 'déjà dans la campagne', sans_email: 'sans e-mail', archive: 'archivée',
+  deja: 'déjà dans la campagne', sans_email: 'sans e-mail ni portable', archive: 'archivée',
   statut: 'statut qui arrête les campagnes', exclusion: 'liste d’exclusion', autre_segment: 'autre segment',
 };
 
@@ -36,13 +36,33 @@ export const cleanEmail = (e: string | null | undefined) => {
 export const emailDomain = (e: string) => e.slice(e.lastIndexOf('@') + 1);
 export const isPersonalEmail = (e: string) => PERSONAL_DOMAINS.has(emailDomain(e));
 
-/** Adresse retenue : contact sans opposition (le plus ancien), sinon siège, sinon un autre établissement. */
-export function pickEmail(contacts: Contact[], establishments: Establishment[]): { email: string; contact_id: string | null; contact_name: string | null } | null {
-  const c = [...contacts].filter((x) => !x.opposition && cleanEmail(x.email)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-  if (c) return { email: cleanEmail(c.email)!, contact_id: c.id, contact_name: c.full_name };
-  const e = [...establishments].sort((a, b) => Number(b.is_head_office) - Number(a.is_head_office)).find((x) => cleanEmail(x.email));
-  return e ? { email: cleanEmail(e.email)!, contact_id: null, contact_name: null } : null;
+/** Portable français → format international sans « + » (336…, 337…), sinon null (même règle que public.fr_mobile). */
+export function frMobile(phone: string | null | undefined): string | null {
+  const d = (phone ?? '').replace(/\D/g, '');
+  if (/^0[67]\d{8}$/.test(d)) return `33${d.slice(1)}`;
+  if (/^33[67]\d{8}$/.test(d)) return d;
+  if (/^0033[67]\d{8}$/.test(d)) return d.slice(2);
+  return null;
 }
+export const formatMobile = (p: string) => `+33 ${p.slice(2, 3)} ${p.slice(3).replace(/(\d{2})(?=\d)/g, '$1 ')}`;
+
+/** Coordonnées retenues : e-mail du contact sans opposition (le plus ancien), sinon du siège ou d'un autre établissement ;
+ * portable (WhatsApp) selon le même ordre. Null s'il n'y a ni l'un ni l'autre. */
+export function pickEmail(contacts: Contact[], establishments: Establishment[]): { email: string | null; phone: string | null; contact_id: string | null; contact_name: string | null } | null {
+  const okContacts = [...contacts].filter((x) => !x.opposition).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const ests = [...establishments].sort((a, b) => Number(b.is_head_office) - Number(a.is_head_office));
+  const c = okContacts.find((x) => cleanEmail(x.email));
+  const e = ests.find((x) => cleanEmail(x.email));
+  const email = c ? cleanEmail(c.email) : e ? cleanEmail(e.email) : null;
+  const phone = okContacts.map((x) => frMobile(x.phone)).find(Boolean) ?? ests.map((x) => frMobile(x.phone)).find(Boolean) ?? null;
+  if (!email && !phone) return null;
+  return { email, phone, contact_id: c?.id ?? null, contact_name: c?.full_name ?? null };
+}
+
+/** Liens préremplis pour l'envoi manuel (l'utilisateur envoie lui-même). */
+export const mailtoUrl = (to: string, subject: string, body: string) =>
+  `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+export const whatsappUrl = (phone: string, text: string) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 
 /** Exclusion qui touche cette adresse ou cette entreprise (adresse, domaine, SIREN). */
 export function findSuppression(list: Suppression[], email: string | null, siren: string | null): Suppression | undefined {

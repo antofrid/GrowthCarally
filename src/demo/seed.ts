@@ -36,7 +36,7 @@ export interface DemoState {
   suppressions?: Suppression[];
 }
 
-export const DEMO_VERSION = 4;
+export const DEMO_VERSION = 5;
 export const DEMO_ADMIN_ID = 'demo-user-antonio';
 export const DEMO_MEMBER_ID = 'demo-user-associe';
 
@@ -121,7 +121,8 @@ export function buildSeed(now = new Date()): DemoState {
       id: eid, company_id: cid, siret: company.siren ? `${company.siren}00012` : null, trade_name: name,
       address: diffusible ? `${10 + i} rue de l’Exemple` : null, postal_code: cp, city, department: '78',
       lat: lat + (i % 3) * 0.002, lon: lon + (i % 2) * 0.002, diffusible, is_head_office: true,
-      phone: i % 3 === 0 ? `01 00 00 00 ${(10 + i).toString().padStart(2, '0')}` : null,
+      // Portables fictifs : tranche 06 39 98 réservée par l'ARCEP aux œuvres de fiction.
+      phone: i % 3 === 0 ? `01 00 00 00 ${(10 + i).toString().padStart(2, '0')}` : i % 5 === 1 ? `06 39 98 00 ${(10 + i).toString().padStart(2, '0')}` : null,
       email: i % 4 === 0 ? `contact@exemple-${i}.test` : null,
       website: i % 5 === 0 ? `https://exemple-${i}.test` : null,
     });

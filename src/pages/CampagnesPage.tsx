@@ -9,7 +9,13 @@ import { SEGMENT_LABELS } from './ProspectsPage';
 type Tab = 'campagnes' | 'modeles' | 'exclusions';
 const TABS: [Tab, string][] = [['campagnes', 'Campagnes'], ['modeles', 'Modèles'], ['exclusions', 'Exclusions']];
 
-export function SimulationBanner() {
+export function SimulationBanner({ manual = false }: { manual?: boolean }) {
+  if (manual) return (
+    <p className="notice" role="note">
+      <strong>Envoi manuel</strong> : rien ne part tout seul. Pour chaque message, touchez « Mail » ou « WhatsApp » : le texte s’ouvre
+      déjà rempli, vous l’envoyez vous-même, puis vous touchez « J’ai envoyé ». Les relances reviennent ensuite dans « À valider ».
+    </p>
+  );
   return (
     <p className="notice" role="note">
       <strong>Mode simulation</strong> : aucun e-mail n’est envoyé. Chaque message validé est seulement enregistré ici pour vérifier
@@ -31,7 +37,7 @@ export function CampagnesPage() {
           ))}
         </div>
       </div>
-      <SimulationBanner />
+      {tab !== 'campagnes' && <SimulationBanner />}
       {tab === 'campagnes' && <CampaignList />}
       {tab === 'modeles' && <Templates />}
       {tab === 'exclusions' && <Exclusions />}
@@ -45,6 +51,7 @@ function CampaignList() {
   const camps = useAsync(() => store.listCampaigns(), [store]);
   const [name, setName] = useState('');
   const [segment, setSegment] = useState<Segment>('repairer');
+  const [manual, setManual] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   async function create() {
@@ -55,7 +62,7 @@ function CampaignList() {
       const pick = (tag: string) => templates.find((t) => t.name.includes(tag))?.id;
       const steps = [[0, 'J0'], [7, 'J7'], [15, 'J15']].map(([day, tag]) => ({ day: day as number, template_id: pick(tag as string) ?? templates[0]?.id ?? '' }))
         .filter((s) => s.template_id);
-      const id = await store.saveCampaign({ name: name.trim(), segment, steps });
+      const id = await store.saveCampaign({ name: name.trim(), segment, steps, manual });
       navigate(`/campagnes/${id}`);
     } catch (e) { setErr((e as Error).message); }
   }
@@ -69,8 +76,13 @@ function CampaignList() {
           <select value={segment} onChange={(e) => setSegment(e.target.value as Segment)} aria-label="Segment">
             {(['repairer', 'fleet'] as Segment[]).map((s) => <option key={s} value={s}>{SEGMENT_LABELS[s]}</option>)}
           </select>
+          <select value={manual ? 'manuel' : 'simulation'} onChange={(e) => setManual(e.target.value === 'manuel')} aria-label="Mode d’envoi">
+            <option value="simulation">Simulation (aucun envoi)</option>
+            <option value="manuel">Envoi manuel (depuis mon téléphone)</option>
+          </select>
           <button className="primary" disabled={!name.trim()} onClick={() => void create()}>Créer</button>
         </div>
+        <p className="muted small">Le mode ne peut plus être changé ensuite. En envoi manuel, chaque message est réel : c’est vous qui l’envoyez par Mail ou WhatsApp.</p>
         <p className="muted small">Séquence proposée : J0, J7, J15 (modifiable). Les destinataires s’ajoutent depuis Prospects : filtrer, sélectionner, « Ajouter à une campagne ».</p>
         {err && <p className="error">{err}</p>}
       </div>
@@ -82,7 +94,7 @@ function CampaignList() {
             {camps.data?.length === 0 && <tr><td colSpan={4} className="muted">Aucune campagne pour l’instant.</td></tr>}
             {camps.data?.map((c) => (
               <tr key={c.id}>
-                <td data-label="Campagne"><Link to={`/campagnes/${c.id}`}>{c.name}</Link>{c.simulation && <span className="badge demo">simulation</span>}</td>
+                <td data-label="Campagne"><Link to={`/campagnes/${c.id}`}>{c.name}</Link>{c.simulation ? <span className="badge demo">simulation</span> : <span className="badge level-verifie">envoi manuel</span>}</td>
                 <td data-label="Segment">{SEGMENT_LABELS[c.segment]}</td>
                 <td data-label="État">{CAMPAIGN_STATUS_LABELS[c.status]}</td>
                 <td data-label="Étapes">{c.steps.map((s) => `J${s.day}`).join(' · ') || '—'}</td>

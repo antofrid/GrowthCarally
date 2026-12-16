@@ -169,3 +169,8 @@ th.sel, td.sel { width: 2rem; }
 .preview { background: #fff; border: 1px solid #c7d2fe; border-radius: 8px; padding: .75rem; }
 .preview textarea, .card textarea { width: 100%; font: inherit; }
 .campaign-meta { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; } .campaign-meta > span { flex: 1 1 16rem; }
+a.button { display: inline-flex; align-items: center; justify-content: center; padding: .55rem .9rem; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); text-decoration: none; font-weight: 600; }
+a.button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+a.button.disabled { opacity: .5; pointer-events: none; }
+.send-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (max-width: 760px) { .send-actions > * { flex: 1 1 100%; min-height: 2.8rem; } }

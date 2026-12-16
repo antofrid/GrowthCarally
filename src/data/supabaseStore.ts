@@ -5,7 +5,7 @@ import type {
   EstablishmentCategory, FleetInfo, Interaction, Provenance, ProspectRow, Settings, StatusChange, Task,
   CollectionJob, CollectionResult, FieldProposal, ImportSummary, NewResult, ResultFilters, SavedView, BulkPatch,
   CarallyAccount, SyncRun,
-  EmailTemplate, Campaign, CampaignRecipient, EmailMessage, Suppression, AddRecipientsSummary, SendResult, UnsubscribeResult,
+  EmailTemplate, Campaign, CampaignRecipient, EmailMessage, Suppression, AddRecipientsSummary, SendResult, UnsubscribeResult, Channel,
 } from './types';
 import { companyLabel, parisDayStart } from '../lib/campaigns';
 import { matchesFilters } from '../lib/filters';
@@ -272,8 +272,9 @@ export class SupabaseStore implements DataStore {
   async listCampaigns() { return check<Campaign[]>(await this.sb.from('campaigns').select('*').order('created_at', { ascending: false })); }
   async getCampaign(id: string) { return check<Campaign | null>(await this.sb.from('campaigns').select('*').eq('id', id).maybeSingle()); }
   async saveCampaign(c: Parameters<DataStore['saveCampaign']>[0]) {
-    const { id, created_at: _c, updated_at: _u, simulation: _s, ...rest } = c;
+    const { id, created_at: _c, updated_at: _u, simulation: _s, manual, ...rest } = c;
     if (id) { check(await this.sb.from('campaigns').update(rest).eq('id', id)); return id; }
+    if (manual) return check<{ id: string }>(await this.sb.from('campaigns').insert({ ...rest, simulation: false, manual: true }).select('id').single()).id;
     return check<{ id: string }>(await this.sb.from('campaigns').insert(rest).select('id').single()).id;
   }
   async setCampaignStatus(id: string, status: Campaign['status']) {
@@ -320,8 +321,8 @@ export class SupabaseStore implements DataStore {
     const r = check<unknown[]>(await this.sb.from('campaign_recipients').delete().eq('id', id).select('id'));
     if (!r.length) throw new Error('Retrait impossible : un message a déjà été enregistré pour ce destinataire (utilisez « Arrêter »).');
   }
-  async recordSend(recipientId: string, subject: string, body: string) {
-    return check<SendResult>(await this.sb.rpc('campaign_record_send', { p_recipient: recipientId, p_subject: subject, p_body: body }));
+  async recordSend(recipientId: string, subject: string, body: string, channel: Channel = 'email') {
+    return check<SendResult>(await this.sb.rpc('campaign_record_send', { p_recipient: recipientId, p_subject: subject, p_body: body, p_channel: channel }));
   }
   async simulateTime(campaignId: string, days: number) {
     return check<number>(await this.sb.rpc('campaign_simulate_time', { p_campaign: campaignId, p_days: days }));

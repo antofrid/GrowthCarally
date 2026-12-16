@@ -362,8 +362,10 @@ export interface Campaign {
   segment: Segment;
   steps: CampaignStep[];
   status: CampaignStatus;
-  /** Toujours vrai en S05 : aucun envoi réel possible (contrainte en base). */
+  /** Simulation : rien n'est envoyé. */
   simulation: boolean;
+  /** Envoi manuel assisté (S05 bis) : l'utilisateur envoie lui-même (Mail, WhatsApp) puis le confirme. Jamais d'envoi automatique. */
+  manual: boolean;
   /** Plafond propre à la campagne (null = plafond global des paramètres). */
   daily_cap: number | null;
   sender_name: string;
@@ -379,7 +381,9 @@ export interface CampaignRecipient {
   campaign_id: string;
   company_id: string;
   contact_id: string | null;
-  email: string;
+  email: string | null;
+  /** Portable au format international sans « + » (336…, 337…), pour WhatsApp. */
+  phone: string | null;
   /** Index (base 0) de la prochaine étape à envoyer. */
   next_step: number;
   next_due_at: string | null;
@@ -405,12 +409,14 @@ export interface EmailMessage {
   to_email: string;
   subject: string;
   body: string;
-  mode: 'simulation' | 'reel';
+  mode: 'simulation' | 'manuel' | 'reel';
+  channel: Channel;
   status: 'simule' | 'a_envoyer' | 'envoye' | 'erreur';
   sent_at: string;
   created_by: string | null;
 }
 
+export type Channel = 'email' | 'whatsapp';
 export type SuppressionKind = 'email' | 'domaine' | 'siren';
 export type SuppressionReason = 'desinscription' | 'opposition' | 'invalide' | 'demande_suppression' | 'manuel';
 export interface Suppression {
