@@ -25,7 +25,8 @@ describe('modèles et rendu', () => {
     expect(r.subject).toBe('Pour Garage Test à Versailles');
     expect(r.body).toContain('Bonjour Jean Test,');
     expect(r.body).toContain('https://growth.carally.fr/desinscription?t=tok-123');
-    expect(r.body).toContain('sources publiques');
+    expect(r.body).toContain('Pour ne plus recevoir nos messages : https://growth.carally.fr/desinscription?t=tok-123');
+    expect(r.body).not.toContain('sources publiques');
   });
   it('variable inconnue ou vide signalée', () => {
     const vars = buildVars({ company_name: 'Garage', city: null, contact_name: null }, camp);
