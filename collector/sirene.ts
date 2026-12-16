@@ -1,5 +1,5 @@
-// API Recherche d'entreprises (DINUM, Licence Ouverte 2.0) : établissements ouverts du 78.
-import { DEPARTMENT, SIRENE_INTERVAL_MS, SIRENE_PER_PAGE } from './config.ts';
+// API Recherche d'entreprises (DINUM, Licence Ouverte 2.0) : établissements ouverts des départements collectés.
+import { SIRENE_INTERVAL_MS, SIRENE_PER_PAGE } from './config.ts';
 import { classify } from './classify.ts';
 import type { CollectedRecord, Fields, FieldValue, SireneQuery, Stats } from './types.ts';
 import { clean, fetchJson, rateLimiter } from './util.ts';
@@ -22,7 +22,7 @@ export function findOpposition(obj: unknown, path = '', found: string[] = []): s
 
 const looksLikeDate = (s: string | null) => !!s && /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(s);
 
-/** Transforme un résultat de l'API en fiches (une par établissement ouvert du 78). */
+/** Transforme un résultat de l'API en fiches (une par établissement ouvert du département de la requête). */
 export function mapSireneResult(r: Json, query: SireneQuery, at: string): CollectedRecord[] {
   const siren = clean(r.siren);
   if (!siren || !/^\d{9}$/.test(siren)) return [];
@@ -54,7 +54,7 @@ export function mapSireneResult(r: Json, query: SireneQuery, at: string): Collec
     const siret = clean(m.siret);
     const cp = clean(m.code_postal);
     if (!siret || !/^\d{14}$/.test(siret)) continue;
-    if (!cp?.startsWith(DEPARTMENT)) continue;             // règle 10
+    if (!cp?.startsWith(query.department)) continue;             // règle 10
     if (clean(m.etat_administratif) !== 'A') continue;      // S00 : filtrer sur l'établissement
     const tradeRaw = clean(m.nom_commercial);
     const trade = looksLikeDate(tradeRaw) ? null : tradeRaw;
@@ -69,7 +69,7 @@ export function mapSireneResult(r: Json, query: SireneQuery, at: string): Collec
       postal_code: F(cp),
       city_insee: F(m.commune),
       city: F(m.libelle_commune),
-      department: F(DEPARTMENT),
+      department: F(query.department),
       lat: F(Number.isFinite(lat) && lat ? lat : null),
       lon: F(Number.isFinite(lon) && lon ? lon : null),
       admin_state: F('A'),
@@ -99,7 +99,7 @@ export function mapSireneResult(r: Json, query: SireneQuery, at: string): Collec
 }
 
 export function buildSireneUrl(q: SireneQuery, page: number): string {
-  const p = new URLSearchParams({ departement: DEPARTMENT, etat_administratif: 'A', per_page: String(SIRENE_PER_PAGE), page: String(page) });
+  const p = new URLSearchParams({ departement: q.department, etat_administratif: 'A', per_page: String(SIRENE_PER_PAGE), page: String(page) });
   if (q.naf) p.set('activite_principale', q.naf);
   if (q.q) p.set('q', q.q);
   if (q.headcount?.length) p.set('tranche_effectif_salarie', q.headcount.join(','));

@@ -60,7 +60,7 @@ export function SettingsPage() {
             help="1 = chaque envoi validé individuellement." onSave={(k, v) => run(() => store.saveSetting(k, v))} />
           <SettingRow label="Mode simulation des e-mails" k="email_simulation_mode" settings={settings} disabled={!isAdmin} type="bool"
             help="Activé : aucun e-mail réel n’est envoyé." onSave={(k, v) => run(() => store.saveSetting(k, v))} />
-          <SettingRow label="Département pilote" k="pilot_department" settings={settings} disabled type="text" help="Collecte limitée aux Yvelines (règle 10)." onSave={async () => {}} />
+          <SettingRow label="Département pilote" k="pilot_department" settings={settings} disabled type="text" help="Collecte limitée aux Yvelines (78) et aux Hauts-de-Seine (92) (règle 10)." onSave={async () => {}} />
         </div>
         <div className="card">
           <h2>Utilisateurs</h2>

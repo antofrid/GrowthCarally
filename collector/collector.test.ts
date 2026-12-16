@@ -5,11 +5,11 @@ import { buildSireneUrl, findOpposition, mapSireneResult } from './sirene.ts';
 import { mergeOsm, type OsmElement } from './osm.ts';
 import { summarize } from './summary.ts';
 import { clean, nameSimilarity } from './util.ts';
-import { SIRENE_QUERIES } from './config.ts';
+import { OVERPASS_QUERY, SIRENE_QUERIES, departmentOf } from './config.ts';
 import type { SireneQuery } from './types.ts';
 
 const AT = '2026-12-15T00:00:00Z';
-const Q: SireneQuery = { id: 'naf-45.20A', segment: 'repairer', naf: '45.20A', maxPages: 1 };
+const Q: SireneQuery = { id: 'naf-45.20A@78', department: '78', segment: 'repairer', naf: '45.20A', maxPages: 1 };
 
 const result = (over: Record<string, unknown> = {}) => ({
   siren: '000111222', nom_raison_sociale: 'CARROSSERIE DU TEST', nom_complet: 'CARROSSERIE DU TEST (CDT)',
@@ -49,11 +49,23 @@ describe('SIRENE', () => {
     expect(mapSireneResult(r, Q, AT)[0].establishment.fields.diffusible.v).toBe('false');
   });
   it('reste dans le 78 (règle 10) et respecte les filtres', () => {
-    const u = new URL(buildSireneUrl({ id: 'x', segment: 'fleet', naf: '43.21A', headcount: ['02', '03'], maxPages: 1 }, 2));
+    const u = new URL(buildSireneUrl({ id: 'x', department: '78', segment: 'fleet', naf: '43.21A', headcount: ['02', '03'], maxPages: 1 }, 2));
     expect(u.searchParams.get('departement')).toBe('78');
     expect(u.searchParams.get('tranche_effectif_salarie')).toBe('02,03');
     expect(u.searchParams.get('page')).toBe('2');
     expect(SIRENE_QUERIES.every((q) => q.maxPages <= 120)).toBe(true);
+  });
+  it('interroge le 78 et le 92 séparément, et rien d\'autre (règle 10)', () => {
+    expect([...new Set(SIRENE_QUERIES.map((q) => q.department))]).toEqual(['78', '92']);
+    expect(SIRENE_QUERIES.filter((q) => q.department === '92').length).toBe(SIRENE_QUERIES.length / 2);
+    expect(new Set(SIRENE_QUERIES.map((q) => q.id)).size).toBe(SIRENE_QUERIES.length);
+    expect(OVERPASS_QUERY).toContain('FR-(78|92)');
+    expect(departmentOf('92100')).toBe('92');
+    expect(departmentOf('75008')).toBeNull();
+  });
+  it('écarte un établissement hors du département de la requête', () => {
+    const q92: SireneQuery = { ...Q, id: 'naf-45.20A@92', department: '92' };
+    expect(mapSireneResult(result(), q92, AT)).toHaveLength(0);
   });
 });
 

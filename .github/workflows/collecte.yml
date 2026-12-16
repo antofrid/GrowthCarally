@@ -1,5 +1,5 @@
 name: Collecte
-# Collecte SIRENE + OpenStreetMap limitée aux Yvelines (78). Aucune donnée prospect dans Git.
+# Collecte SIRENE + OpenStreetMap limitée aux Yvelines (78) et aux Hauts-de-Seine (92). Aucune donnée prospect dans Git.
 # - schedule (7 h, 1 fois/jour) : traite la tâche « en attente » créée depuis l'écran Collecte (sinon ne fait rien).
 #   Plus aucun lancement sur push (D-31 : quota de minutes Actions partagé avec CarAlly, épuisé le 15/12/2026).
 #   Essai à blanc : Actions → Collecte → Run workflow, mode « dry ».
