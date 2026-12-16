@@ -71,7 +71,7 @@ export function CollectePage() {
 
       <div className="grid">
         <div className="card stack">
-          <h2>Nouvelle collecte · Yvelines (78)</h2>
+          <h2>Nouvelle collecte · Yvelines (78) et Hauts-de-Seine (92)</h2>
           <p className="muted small">
             Exécutée dans GitHub Actions au prochain passage (7 h et 13 h), en quelques minutes. Les résultats arrivent dans un aperçu :
             rien n’entre dans les prospects sans votre validation.

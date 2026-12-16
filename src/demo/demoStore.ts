@@ -503,11 +503,11 @@ export class DemoStore implements DataStore {
   async getCampaign(id: string) { return clone(this.camps().find((c) => c.id === id) ?? null); }
   async saveCampaign(c: Parameters<DataStore['saveCampaign']>[0]) {
     const ex = c.id && this.camps().find((x) => x.id === c.id);
-    const { simulation: _s, manual, ...rest } = c;
+    const { simulation: _s, manual, auto, ...rest } = c;
     // Le mode (simulation ou envoi manuel) est fixé à la création, comme en base.
     if (ex) { Object.assign(ex, rest, { updated_at: now() }); this.persist(); return ex.id; }
     const rec: Campaign = { status: 'brouillon', daily_cap: null, sender_name: 'L’équipe CarAlly', signup_url: 'https://carally.fr',
-      ...rest, simulation: !manual, manual: !!manual, id: uid(), created_at: now(), updated_at: now() };
+      ...rest, simulation: !manual && !auto, manual: !!manual && !auto, id: uid(), created_at: now(), updated_at: now() };
     this.camps().push(rec); this.persist(); return rec.id;
   }
   async setCampaignStatus(id: string, status: Campaign['status']) {
@@ -565,10 +565,11 @@ export class DemoStore implements DataStore {
     if (camp.status !== 'active') return { ok: false, reason: `Campagne non active (${camp.status})` };
     if (r.state !== 'actif') return { ok: false, reason: 'Destinataire hors séquence' };
     if (!isDue(r)) return { ok: false, reason: 'Étape pas encore due' };
-    if (!camp.simulation && !camp.manual) throw new Error('Envoi automatique non disponible');
+    const auto = !camp.simulation && !camp.manual;
+    if (auto && channel !== 'email') return { ok: false, reason: 'L’envoi automatique se fait par e-mail seulement' };
     if (channel === 'email' && !r.email) return { ok: false, reason: 'Pas d’adresse e-mail pour ce destinataire' };
     if (channel === 'whatsapp' && !r.phone) return { ok: false, reason: 'Pas de portable pour ce destinataire' };
-    const mode = camp.simulation ? 'simulation' : 'manuel';
+    const mode = camp.simulation ? 'simulation' : auto ? 'reel' : 'manuel';
     const why = this.blockFor(r.company_id, r.email);
     if (why) { Object.assign(r, { state: 'arrete', stop_reason: why, next_due_at: null }); this.persist(); return { ok: false, reason: why }; }
     const cap = camp.daily_cap ?? this.s.settings.email_daily_cap ?? 20;
@@ -576,18 +577,24 @@ export class DemoStore implements DataStore {
     if (this.msgs().filter((m) => m.mode === mode && new Date(m.sent_at).getTime() >= start).length >= cap) return { ok: false, reason: `Plafond du jour atteint (${cap})` };
     if (!camp.steps[r.next_step]) return { ok: false, reason: 'Aucune étape à envoyer' };
     if (!subject.trim() || subject.length > 200) throw new Error('Objet invalide');
-    if (mode === 'simulation' && !body.includes(r.unsubscribe_token)) throw new Error('Lien de désinscription absent du message');
+    if (mode !== 'manuel' && !body.includes(r.unsubscribe_token)) throw new Error('Lien de désinscription absent du message');
     const id = uid(); const at = new Date();
     this.msgs().push({ id, campaign_id: camp.id, recipient_id: r.id, company_id: r.company_id, step: r.next_step,
       to_email: channel === 'whatsapp' ? `+${r.phone}` : r.email!, channel,
-      subject: subject.trim(), body, mode, status: mode === 'simulation' ? 'simule' : 'envoye', sent_at: at.toISOString(), created_by: this.me() });
+      subject: subject.trim(), body, mode, status: mode === 'simulation' ? 'simule' : mode === 'reel' ? 'a_envoyer' : 'envoye', sent_at: at.toISOString(),
+      queued_at: mode === 'reel' ? at.toISOString() : null, created_by: this.me() });
     if (mode === 'manuel') {
       this.s.interactions.push({ id: uid(), company_id: r.company_id, kind: channel === 'whatsapp' ? 'sms_manuel' : 'email_envoye', occurred_at: at.toISOString(),
         author_id: this.me(), content: `Campagne « ${camp.name} », étape ${r.next_step + 1}/${camp.steps.length} (${channel === 'whatsapp' ? 'WhatsApp' : 'e-mail'}) : ${subject.trim()}` });
     }
     Object.assign(r, afterSend(camp.steps, r.next_step, at), { last_sent_at: at.toISOString() });
     this.persist();
-    return { ok: true, message_id: id };
+    return { ok: true, message_id: id, queued: mode === 'reel' };
+  }
+  async cancelQueued(messageId: string) {
+    const m = this.msgs().find((x) => x.id === messageId && x.status === 'a_envoyer');
+    if (!m) return false;
+    Object.assign(m, { status: 'annule', last_error: 'Annulé avant envoi' }); this.persist(); return true;
   }
   async simulateTime(campaignId: string, days: number) {
     if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error('Entre 1 et 30 jours');

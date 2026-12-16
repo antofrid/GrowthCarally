@@ -1,8 +1,13 @@
-// Paramètres de la collecte pilote. Règle 10 : Yvelines (78) uniquement.
+// Paramètres de la collecte pilote. Règle 10 : Yvelines (78), puis Hauts-de-Seine (92) validé par Antonio le 16/12/2026.
 import type { SireneQuery } from './types.ts';
 
-export const DEPARTMENT = '78';
-export const OSM_AREA = 'FR-78';
+/** Départements collectés (règle 10 : tout ajout demande l'accord d'Antonio). */
+export const DEPARTMENTS = ['78', '92'] as const;
+/** Département d'un code postal, s'il fait partie de la collecte. */
+export function departmentOf(postalCode: string | null | undefined): string | null {
+  const d = postalCode?.slice(0, 2) ?? '';
+  return (DEPARTMENTS as readonly string[]).includes(d) ? d : null;
+}
 
 /** ≤ 4 appels/s (limite officielle : 7/s). */
 export const SIRENE_INTERVAL_MS = 260;
@@ -11,7 +16,7 @@ export const SIRENE_PER_PAGE = 25;
 // Effectif ≥ 3 salariés (codes INSEE 02 et plus) pour les entreprises à flotte probable.
 const FROM_3 = ['02', '03', '11', '12', '21', '22', '31', '32', '41', '42', '51', '52', '53'];
 
-export const SIRENE_QUERIES: SireneQuery[] = [
+const BASE_QUERIES: Omit<SireneQuery, 'department'>[] = [
   // Réparateurs : codes NAF puis mots-clés (S00 : le NAF ne distingue pas mécanique et carrosserie).
   { id: 'naf-45.20A', segment: 'repairer', naf: '45.20A', maxPages: 120 },
   { id: 'naf-45.20B', segment: 'repairer', naf: '45.20B', maxPages: 40 },
@@ -37,6 +42,10 @@ export const SIRENE_QUERIES: SireneQuery[] = [
   { id: 'naf-86.90A', segment: 'fleet', naf: '86.90A', maxPages: 4 },
 ];
 
+/** Chaque requête est lancée département par département (les plafonds de pages restent par département). */
+export const SIRENE_QUERIES: SireneQuery[] = DEPARTMENTS.flatMap((department) =>
+  BASE_QUERIES.map((q) => ({ ...q, id: `${q.id}@${department}`, department })));
+
 export const OVERPASS_SERVERS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
@@ -45,7 +54,7 @@ export const OVERPASS_SERVERS = [
 ];
 
 export const OVERPASS_QUERY = `[out:json][timeout:180];
-area["ISO3166-2"="${OSM_AREA}"]["admin_level"="6"]->.a;
+area["ISO3166-2"~"^FR-(${DEPARTMENTS.join('|')})$"]["admin_level"="6"]->.a;
 (
   nwr["shop"~"^(car_repair|tyres)$"](area.a);
   nwr["craft"~"^(car_repair|panel_beater|car_painter)$"](area.a);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useStore } from '../data/context';
-import type { Campaign, CampaignRecipient, EmailTemplate, RecipientState } from '../data/types';
+import { campaignMode, DEFAULT_AUTO_SEND, type Campaign, type CampaignRecipient, type EmailMessage, type EmailTemplate, type RecipientState } from '../data/types';
 import {
   buildVars, CAMPAIGN_STATUS_LABELS, checkSteps, formatMobile, isDue, isPersonalEmail, mailtoUrl, RECIPIENT_STATE_LABELS, renderEmail, unsubscribeUrl, whatsappUrl,
 } from '../lib/campaigns';
@@ -49,6 +49,8 @@ export function CampaignPage() {
     try { const m = await f(); if (m) setMsg({ ok: true, text: m }); await data.reload(); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
   }
   const stepProblems = checkSteps(c.steps, d.templates);
+  const mode = campaignMode(c);
+  const auto = { ...DEFAULT_AUTO_SEND, ...d.settings.auto_send };
 
   return (
     <div className="stack">
@@ -60,12 +62,12 @@ export function CampaignPage() {
         <div className="spacer" />
         {(c.status === 'brouillon' || c.status === 'en_pause') && (
           <button className="primary" disabled={stepProblems.length > 0} title={stepProblems.join(' ')}
-            onClick={() => void act(async () => { await store.setCampaignStatus(c.id, 'active'); return `Campagne active${c.manual ? '' : ' (simulation)'} : les messages dus apparaissent dans « À valider ».`; })}>
-            {c.status === 'brouillon' ? (c.manual ? 'Activer' : 'Activer (simulation)') : 'Reprendre'}
+            onClick={() => void act(async () => { await store.setCampaignStatus(c.id, 'active'); return `Campagne active${c.simulation ? ' (simulation)' : ''} : les messages dus apparaissent dans « À valider ».`; })}>
+            {c.status === 'brouillon' ? (c.simulation ? 'Activer (simulation)' : 'Activer') : 'Reprendre'}
           </button>
         )}
         {c.status === 'active' && (
-          <button onClick={() => void act(async () => { await store.setCampaignStatus(c.id, 'en_pause'); return 'Campagne en pause : plus aucun message ne peut être validé.'; })}>
+          <button onClick={() => void act(async () => { await store.setCampaignStatus(c.id, 'en_pause'); return `Campagne en pause : plus aucun message ne peut être validé${mode === 'auto' ? ' ni envoyé' : ''}.`; })}>
             Arrêt immédiat (pause)
           </button>
         )}
@@ -73,7 +75,13 @@ export function CampaignPage() {
           <button className="link" onClick={() => { if (window.confirm('Terminer la campagne ? Elle ne pourra plus être relancée.')) void act(async () => { await store.setCampaignStatus(c.id, 'terminee'); }); }}>Terminer</button>
         )}
       </div>
-      <SimulationBanner manual={c.manual} />
+      <SimulationBanner mode={mode} />
+      {mode === 'auto' && (
+        <p className={auto.enabled ? 'ok small' : 'error small'}>
+          Envoi automatique {auto.enabled ? `allumé${auto.allowed_to.length ? ` (essai : seulement ${auto.allowed_to.join(', ')})` : ''}` : 'éteint : les messages validés attendent dans la file'}
+          {' '}· <Link to="/parametres">Paramètres</Link> · en file : {d.messages.filter((m) => m.status === 'a_envoyer').length}
+        </p>
+      )}
       {msg && <p className={msg.ok ? 'ok' : 'error'} role="status">{msg.text}</p>}
 
       <div className="card stack">
@@ -128,7 +136,10 @@ export function CampaignPage() {
         <div className="stack">
           {d.messages.map((m) => (
             <div key={m.id} className="card">
-              <div className="small muted">{fmt(m.sent_at)} · étape {m.step + 1} · {m.channel === 'whatsapp' ? 'WhatsApp' : 'e-mail'} à <code>{m.to_email}</code> · {m.mode === 'simulation' ? 'simulation (non envoyé)' : 'envoyé par vous'}</div>
+              <div className="small muted">{fmt(m.sent_at)} · étape {m.step + 1} · {m.channel === 'whatsapp' ? 'WhatsApp' : 'e-mail'} à <code>{m.to_email}</code> · {messageStatus(m)}
+                {m.status === 'a_envoyer' && <> · <button className="link" onClick={() => void act(async () => (await store.cancelQueued(m.id)) ? 'Message retiré de la file : il ne partira pas.' : 'Déjà parti ou retiré.')}>Retirer de la file</button></>}
+              </div>
+              {m.last_error && m.status !== 'envoye' && <div className="small error">{m.last_error}</div>}
               <strong>{m.subject}</strong>
               <pre className="email-body">{m.body}</pre>
             </div>
@@ -200,12 +211,15 @@ function Preview({ r, campaign, template, onDone }: { r: CampaignRecipient; camp
     setBusy(true);
     try {
       const res = await store.recordSend(r.id, subject, body, channel);
-      const ok = campaign.manual ? `Envoi enregistré pour ${r.company_name} (${channel === 'whatsapp' ? 'WhatsApp' : 'e-mail'}), noté dans l’historique de la fiche.`
+      const ok = res.ok && res.queued ? `Validé : message pour ${r.company_name} mis en file d’envoi (Brevo).`
+        : campaign.manual ? `Envoi enregistré pour ${r.company_name} (${channel === 'whatsapp' ? 'WhatsApp' : 'e-mail'}), noté dans l’historique de la fiche.`
         : `Validé (simulation) : message enregistré pour ${r.company_name}, rien n’a été envoyé.`;
       onDone(res.ok ? ok : `Non enregistré : ${res.reason}`, res.ok, res.ok);
     } catch (e) { onDone((e as Error).message, false, false); } finally { setBusy(false); }
   }
-  const ready = !busy && !leftover && !!subject.trim() && body.includes(r.unsubscribe_token);
+  // Envoi manuel : pas de lien de désinscription (D-40) ; la simulation l'exige toujours.
+  const linkOk = campaign.manual || body.includes(r.unsubscribe_token);
+  const ready = !busy && !leftover && !!subject.trim() && linkOk;
 
 
   return (
@@ -214,7 +228,7 @@ function Preview({ r, campaign, template, onDone }: { r: CampaignRecipient; camp
       {rendered.problems.length > 0 && <p className="error small">{rendered.problems.join(' · ')} : corrigez le texte ci-dessous ou la fiche.</p>}
       <label>Objet<input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></label>
       <label>Message (modifiable pour ce destinataire)<textarea rows={14} value={body} onChange={(e) => setBody(e.target.value)} /></label>
-      {!body.includes(r.unsubscribe_token) && <p className="error small">Le lien de désinscription doit rester dans le message.</p>}
+      {!linkOk && <p className="error small">Le lien de désinscription doit rester dans le message.</p>}
       {campaign.manual ? (
         <div className="stack">
           <div className="actions send-actions">
@@ -233,12 +247,19 @@ function Preview({ r, campaign, template, onDone }: { r: CampaignRecipient; camp
       ) : (
         <div className="actions">
           <button className="primary" disabled={!ready} onClick={() => void validate(r.email ? 'email' : 'whatsapp')}>
-            Valider (simulation, aucun envoi)
+            {campaign.simulation ? 'Valider (simulation, aucun envoi)' : 'Valider et mettre en file d’envoi'}
           </button>
         </div>
       )}
     </div>
   );
+}
+
+function messageStatus(m: EmailMessage): string {
+  if (m.mode === 'simulation') return 'simulation (non envoyé)';
+  if (m.mode === 'manuel') return 'envoyé par vous';
+  const s = { a_envoyer: 'en file d’envoi', en_cours: 'envoi en cours', envoye: 'envoyé par Brevo', erreur: 'échec', annule: 'retiré, non envoyé', simule: '' }[m.status];
+  return m.delivery_event ? `${s} · Brevo : ${m.delivery_event}` : s;
 }
 
 function CampaignSettings({ campaign, templates, onSaved }: { campaign: Campaign; templates: EmailTemplate[]; onSaved: () => void }) {

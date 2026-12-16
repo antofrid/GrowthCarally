@@ -1,5 +1,5 @@
 // OpenStreetMap via Overpass (ODbL, « © contributeurs OpenStreetMap ») et rapprochement avec SIRENE.
-import { MATCH, OVERPASS_QUERY, OVERPASS_SERVERS } from './config.ts';
+import { MATCH, OVERPASS_QUERY, OVERPASS_SERVERS, departmentOf } from './config.ts';
 import { classify } from './classify.ts';
 import type { CollectedRecord, Fields, FieldValue, Stats } from './types.ts';
 import { clean, distanceM, fetchJson, nameSimilarity } from './util.ts';
@@ -57,7 +57,7 @@ export function osmToRecord(el: OsmElement, at: string): CollectedRecord | null 
         address: F(street || null),
         postal_code: F(t['addr:postcode']),
         city: F(t['addr:city']),
-        department: F(clean(t['addr:postcode'])?.startsWith('78') ? '78' : null),
+        department: F(departmentOf(clean(t['addr:postcode']))),
         lat: F(lat), lon: F(lon),
         ...osmContactFields(el, at),
       },

@@ -88,7 +88,7 @@ export function buildSeed(now = new Date()): DemoState {
     })));
   const settings: Settings = {
     budget_monthly_eur: 0, email_daily_cap: 20, automation_level: 1, email_simulation_mode: true,
-    carally_sync_frequency: 'hourly_daytime', pilot_department: '78',
+    carally_sync_frequency: 'hourly_daytime', pilot_department: '78, 92',
   };
 
   const s: DemoState = {

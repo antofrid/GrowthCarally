@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { isDemo, useApp } from '../data/context';
-import type { Category, CommercialStatus, Segment, Settings } from '../data/types';
+import { DEFAULT_AUTO_SEND, type AutoSendSettings, type Category, type CommercialStatus, type Segment, type Settings } from '../data/types';
 import { ScoringRulesEditor } from '../components/ScoringRulesEditor';
 import { rulesFor, type ScoreRule } from '../lib/scoring';
 import { useAsync } from '../lib/useAsync';
@@ -60,8 +60,10 @@ export function SettingsPage() {
             help="1 = chaque envoi validé individuellement." onSave={(k, v) => run(() => store.saveSetting(k, v))} />
           <SettingRow label="Mode simulation des e-mails" k="email_simulation_mode" settings={settings} disabled={!isAdmin} type="bool"
             help="Activé : aucun e-mail réel n’est envoyé." onSave={(k, v) => run(() => store.saveSetting(k, v))} />
-          <SettingRow label="Département pilote" k="pilot_department" settings={settings} disabled type="text" help="Collecte limitée aux Yvelines (règle 10)." onSave={async () => {}} />
+          <SettingRow label="Département pilote" k="pilot_department" settings={settings} disabled type="text" help="Collecte limitée aux Yvelines (78) et aux Hauts-de-Seine (92) (règle 10)." onSave={async () => {}} />
         </div>
+        <AutoSendCard key={JSON.stringify(settings.auto_send ?? null)} value={{ ...DEFAULT_AUTO_SEND, ...settings.auto_send }} disabled={!isAdmin}
+          onSave={(v) => run(() => store.saveSetting('auto_send', v))} />
         <div className="card">
           <h2>Utilisateurs</h2>
           <ul className="plain">{users.map((u) => <li key={u.user_id}><strong>{u.display_name}</strong> · {u.email} · {u.role === 'admin' ? 'admin' : 'membre'}{!u.active && ' · désactivé'}</li>)}</ul>
@@ -115,6 +117,50 @@ function SettingRow<K extends keyof Settings>(props: {
           onBlur={(e) => { const nv = props.type === 'number' ? Number(e.target.value) : e.target.value; if (nv !== v) void props.onSave(props.k, nv as Settings[K]); }} />
       )}
       {props.help && <div className="muted small">{props.help}</div>}
+    </div>
+  );
+}
+
+/** S06 : interrupteur et réglages de l'envoi automatique (Brevo). Éteint par défaut. */
+function AutoSendCard({ value, disabled, onSave }: { value: AutoSendSettings; disabled: boolean; onSave(v: AutoSendSettings): Promise<void> }) {
+  const [v, setV] = useState(value);
+  const [allowed, setAllowed] = useState(value.allowed_to.join(', '));
+  const num = (k: 'daily_limit' | 'hourly_limit' | 'from_hour' | 'to_hour', min: number, max: number) => (
+    <input type="number" min={min} max={max} className="narrow" value={v[k]} disabled={disabled}
+      onChange={(e) => setV({ ...v, [k]: Math.max(min, Math.min(max, Number(e.target.value) || 0)) })} />
+  );
+  const list = allowed.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const badList = list.filter((x) => !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(x));
+  function save(enabled: boolean) {
+    if (enabled && !value.enabled && !window.confirm(list.length
+      ? `Allumer l’envoi automatique ? Seules ces adresses recevront des e-mails réels : ${list.join(', ')}.`
+      : 'Allumer l’envoi automatique ? Les messages validés des campagnes « Envoi automatique » actives partiront vraiment, par Brevo.')) return;
+    void onSave({ ...v, enabled, allowed_to: list });
+  }
+  return (
+    <div className="card stack-sm">
+      <h2>Envoi automatique (Brevo)</h2>
+      <p className={value.enabled ? 'ok' : 'muted'}><strong>{value.enabled ? 'Allumé' : 'Éteint'}</strong>
+        {value.enabled ? (value.allowed_to.length ? ` · essai : seulement ${value.allowed_to.join(', ')}` : ' · toutes les adresses') : ' : aucun e-mail ne part.'}</p>
+      <p className="muted small">Il faut aussi le secret GitHub BREVO_API_KEY. Seuls les messages validés un par un dans une campagne « Envoi automatique » active partent,
+        toutes les 30 minutes, dans la plage horaire ci-dessous (heure de Paris, en semaine).</p>
+      {disabled && <p className="muted small">Lecture seule : seul un administrateur peut modifier ces valeurs.</p>}
+      <div className="filters">
+        <label>Par jour{num('daily_limit', 1, 280)}</label>
+        <label>Par heure{num('hourly_limit', 1, 100)}</label>
+        <label>De (h){num('from_hour', 0, 23)}</label>
+        <label>À (h){num('to_hour', 1, 24)}</label>
+      </div>
+      <label>Adresses de test (vide = tout le monde)
+        <input value={allowed} disabled={disabled} placeholder="ex. vous@exemple.fr" onChange={(e) => setAllowed(e.target.value)} /></label>
+      {badList.length > 0 && <p className="error small">Adresse invalide : {badList.join(', ')}</p>}
+      <p className="muted small">Brevo gratuit : 300 e-mails par jour pour ce compte.</p>
+      <div className="actions">
+        <button disabled={disabled || badList.length > 0} onClick={() => save(value.enabled)}>Enregistrer les réglages</button>
+        {value.enabled
+          ? <button className="primary" disabled={disabled} onClick={() => save(false)}>Éteindre maintenant</button>
+          : <button className="primary" disabled={disabled || badList.length > 0} onClick={() => save(true)}>Allumer l’envoi</button>}
+      </div>
     </div>
   );
 }

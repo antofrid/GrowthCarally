@@ -68,7 +68,9 @@ export interface DataStore {
   saveTemplate(t: Partial<EmailTemplate> & Pick<EmailTemplate, 'name' | 'subject' | 'body' | 'segment'>): Promise<string>;
   listCampaigns(): Promise<Campaign[]>;
   getCampaign(id: string): Promise<Campaign | null>;
-  saveCampaign(c: Partial<Campaign> & Pick<Campaign, 'name' | 'segment' | 'steps'>): Promise<string>;
+  saveCampaign(c: Partial<Campaign> & Pick<Campaign, 'name' | 'segment' | 'steps'> & { auto?: boolean }): Promise<string>;
+  /** S06 : retire de la file un message automatique pas encore parti. */
+  cancelQueued(messageId: string): Promise<boolean>;
   setCampaignStatus(id: string, status: Campaign['status']): Promise<void>;
   /** Ajout contrôlé (exclusions, statuts, adresse retenue) ; renvoie les motifs d'écart. */
   addRecipients(campaignId: string, companyIds: string[]): Promise<AddRecipientsSummary>;

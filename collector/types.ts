@@ -42,6 +42,8 @@ export interface CollectedRecord {
 
 export interface SireneQuery {
   id: string;
+  /** Département interrogé (règle 10). */
+  department: string;
   segment: Segment;
   naf?: string;
   q?: string;

@@ -186,3 +186,23 @@ describe('envoi manuel assisté', () => {
     user = DEMO_MEMBER_ID;
   });
 });
+
+describe('envoi automatique (S06, démo)', () => {
+  it('validation = mise en file, lien obligatoire, e-mail seulement, retrait possible', async () => {
+    const store = new DemoStore(new Mem(), () => DEMO_ADMIN_ID);
+    const [t] = (await store.listTemplates()).filter((x) => x.segment === 'repairer');
+    const id = await store.saveCampaign({ name: 'Grande campagne', segment: 'repairer', steps: [{ day: 0, template_id: t.id }], auto: true });
+    expect(await store.getCampaign(id)).toMatchObject({ simulation: false, manual: false });
+    await store.addRecipients(id, (await store.listProspects({ segment: 'repairer' })).map((r) => r.company.id));
+    await store.setCampaignStatus(id, 'active');
+    const rec = (await store.listRecipients(id)).filter((r) => r.email);
+    await expect(store.recordSend(rec[0].id, 'O', 'sans lien', 'email')).rejects.toThrow(/désinscription/);
+    expect(await store.recordSend(rec[0].id, 'O', `x ${rec[0].unsubscribe_token}`, 'whatsapp')).toMatchObject({ ok: false });
+    expect(await store.recordSend(rec[0].id, 'O', `x ${rec[0].unsubscribe_token}`, 'email')).toMatchObject({ ok: true, queued: true });
+    const [m] = await store.listMessages({ campaignId: id });
+    expect(m).toMatchObject({ mode: 'reel', status: 'a_envoyer' });
+    expect(await store.cancelQueued(m.id)).toBe(true);
+    expect(await store.cancelQueued(m.id)).toBe(false);
+    expect((await store.listMessages({ campaignId: id }))[0].status).toBe('annule');
+  });
+});

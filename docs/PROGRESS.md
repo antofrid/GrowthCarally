@@ -1,6 +1,52 @@
 # Avancement
 
-## État au 16/12/2026 — Session S05 bis (envoi manuel assisté)
+## État au 16/12/2026 — Session S06 préparée (envoi automatique éteint) + collecte 92
+
+### Demandes et décisions d'Antonio (16/12)
+- Ajouter les garages et professionnels du **92** : accord (D-41). Essai à blanc dans Actions (run 49835872664, aucune écriture) : **6 888 fiches** (réparateurs 2 924, professionnels 3 964) ; le 92 ajoute ~2 800 fiches. Totaux API 92 : 45.20A = 1 160, 49.41A = 1 165, 49.41B = 1 227.
+- Envoi automatique par un **compte Brevo séparé** (D-42) ; Antonio a créé le compte le 16/12 et configure le domaine.
+
+### Réalisé
+- Collecte 78 + 92 (`collector/config.ts` : `DEPARTMENTS`, requêtes par département, zone OSM `FR-(78|92)`), import CSV et écrans.
+- **Bug corrigé** : depuis D-40, en envoi manuel, « Ouvrir dans Mail / WhatsApp » et « J'ai envoyé » restaient grisés (l'aperçu exigeait encore le lien de désinscription).
+- Migration `20261221000001_s06_envoi_auto.sql` : file d'envoi (`a_envoyer`, `en_cours`, `envoye`, `erreur`, `annule`), paramètre `auto_send` **éteint**, campagne automatique réservée à l'admin, `campaign_record_send` (mise en file, lien obligatoire, e-mail seulement), `auto_send_cancel` (membres), `auto_send_claim` / `auto_send_done` / `auto_send_event` (service_role seulement) (D-43).
+- `collector/envoi.ts` + `.github/workflows/envoi.yml` (toutes les 30 min, 8 h–18 h en semaine) : rien sans `BREVO_API_KEY` ; API Brevo `POST /v3/smtp/email` (texte + HTML, `List-Unsubscribe`, étiquette `growth-prospection`) ; lecture des événements Brevo (rebonds, invalides, bloqués, spam, désinscriptions) → exclusions.
+- Écrans : mode « Envoi automatique (Brevo) » à la création (admin), bannière et état de l'interrupteur sur la campagne, « Valider et mettre en file d'envoi », statut des messages et « Retirer de la file » ; Paramètres → carte « Envoi automatique (Brevo) » (allumer/éteindre avec confirmation, plafonds, plage horaire, adresses de test).
+
+### Tests
+- `npm run typecheck` OK ; `npm test` 85/85 (dont 4 envoi Brevo sans réseau, 1 file démo, 2 collecte 78/92).
+- `npm run test:sql` : tous les groupes + `envoi_auto_test.sql` (4 groupes : création auto réservée à l'admin, lien obligatoire, mise en file sans historique, script interdit aux membres, membre ne peut pas allumer, éteint → rien, liste de test, double réservation impossible, envoyé → historique, rejeu sans effet, rebond → exclusion, 3 essais puis erreur, rendu sans essai, pause, exclusion entre-temps → annulé, `en_cours` abandonné → erreur, plafond horaire, plage horaire).
+- Playwright iPhone 13 (démo) : campagne automatique créée, 7 ajoutées, validation → « mis en file », « Retirer de la file », Paramètres → allumé en mode essai ; envoi manuel : boutons de nouveau actifs ; 0 erreur console.
+- **Non testé** : envoi réel par Brevo (aucune clé ici, aucun e-mail envoyé), base réelle (migration à appliquer).
+
+### Actions manuelles (Antonio), dans l'ordre
+1. Fusionner la PR.
+2. SQL Editor du projet **GrowthCarally** (https://supabase.com/dashboard/project/pzzarjgqxfklxonmjflg/sql/new) : coller le bloc court ci-dessous → Run.
+3. Brevo (compte Growth) : domaine carally.fr « Authenticated » (https://app.brevo.com/senders/domain/list), expéditeur contact@carally.fr validé, clé API v3 (https://app.brevo.com/settings/keys/api).
+4. GitHub → secret **`BREVO_API_KEY`** : https://github.com/antofrid/GrowthCarally/settings/secrets/actions
+5. Essai vers soi : créer une fiche avec sa propre adresse (https://growth.carally.fr/prospects), campagne « Envoi automatique » (https://growth.carally.fr/campagnes), l'ajouter, activer, « Valider et mettre en file d'envoi » ; Paramètres (https://growth.carally.fr/parametres) → adresses de test = son adresse → « Allumer l'envoi » ; GitHub → Actions → « Envoi e-mails » → Run workflow (https://github.com/antofrid/GrowthCarally/actions/workflows/envoi.yml), entre 9 h et 18 h en semaine.
+6. Vérifier la réception (boîte de réception, pas « Spam »), puis seulement après validation : vider la liste de test.
+
+Bloc SQL (télécharge la migration figée sur le commit `55cd749`) :
+```sql
+do $$ declare r record; begin
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261221000001') then raise notice 'S06 déjà appliquée'; return; end if;
+  select status, content into r from extensions.http_get('https://raw.githubusercontent.com/antofrid/GrowthCarally/55cd7495a42959bd7b529e9decba83fc3233af46/supabase/migrations/20261221000001_s06_envoi_auto.sql');
+  if r.status <> 200 or position('auto_send_event' in r.content) = 0 then raise exception 'Téléchargement incomplet (%)', r.status; end if;
+  execute r.content;
+  insert into supabase_migrations.schema_migrations(version, name) values ('20261221000001', 's06_envoi_auto');
+end $$;
+select value->>'enabled' as envoi_auto_allume from public.settings where key = 'auto_send';
+```
+Résultat attendu : `false`.
+
+### Prochaine étape
+Au retour (10/01) : essai vers soi, puis grande campagne en envoi automatique (78 + 92 après import), suivi des rebonds et désinscriptions. Collecte réelle 78 + 92 : Actions → Collecte → Run workflow (write), puis aperçu et import.
+
+### Prompt de reprise
+« Session S06 bis CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md (D-41 à D-43). S06 livrée éteinte : file d'envoi, compte Brevo séparé, workflow envoi.yml, interrupteur auto_send. Vérifie d'abord que la migration 20261221000001 est appliquée, que le secret BREVO_API_KEY existe et le résultat de l'essai vers Antonio (email_messages mode reel). Aucun envoi à des prospects sans son accord écrit. Rappel : migrations appliquées à la main par un court bloc http_get figé sur un commit. »
+
+## Historique — Session S05 bis (envoi manuel assisté)
 
 ### Demande et décisions d'Antonio (16/12)
 - Envoyer, pendant son voyage du 22/12 au 10/01, à des entreprises qu'il connaît autour de lui, puis automatiser à son retour. Choix : **envoi manuel assisté** (D-37).

@@ -99,8 +99,8 @@ export function buildImportRows(data: string[][], mapping: (ImportField | '')[],
     if (website) est.website = F(website);
     rows.push({ match_key: key, segment, display_name: get('display_name') ?? name, city: get('city'), payload: { company: { fields: company }, establishment: { fields: est } } });
   });
-  const outside = rows.filter((r) => { const cp = r.payload.establishment.fields.postal_code?.v; return cp && !cp.startsWith('78'); }).length;
-  if (outside) warnings.push(`${outside} fiche(s) hors Yvelines (pilote limité au 78) : vérifiez avant import.`);
+  const outside = rows.filter((r) => { const cp = r.payload.establishment.fields.postal_code?.v; return cp && !['78', '92'].includes(cp.slice(0, 2)); }).length;
+  if (outside) warnings.push(`${outside} fiche(s) hors Yvelines et Hauts-de-Seine (pilote limité au 78 et au 92) : vérifiez avant import.`);
   if (data.length > MAX_IMPORT_ROWS) warnings.push(`Seules les ${MAX_IMPORT_ROWS} premières lignes sont prises en compte.`);
   return { rows, warnings };
 }
