@@ -152,6 +152,11 @@ describe('envoi manuel assisté', () => {
     expect(formatMobile('33612345678')).toBe('+33 6 12 34 56 78');
     expect(whatsappUrl('33612345678', 'Bonjour & à bientôt')).toBe('https://wa.me/33612345678?text=Bonjour%20%26%20%C3%A0%20bient%C3%B4t');
     expect(mailtoUrl('a@b.fr', 'Objet', 'L1\nL2')).toBe('mailto:a%40b.fr?subject=Objet&body=L1%0AL2');
+    expect(mailtoUrl('a@b.fr', 'O', '*Gratuit*, sans *engagement*')).toBe('mailto:a%40b.fr?subject=O&body=Gratuit%2C%20sans%20engagement');
+    expect(whatsappUrl('33611223344', '*Gratuit*')).toContain('text=*Gratuit*');
+    const vars = buildVars({ company_name: 'G', city: 'V', contact_name: null }, camp);
+    expect(renderEmail({ subject: 'S', body: 'Texte' }, vars, { ...camp, manual: true }, 'https://x/desinscription?t=tok').body).toBe('Texte');
+    expect(renderEmail({ subject: 'S', body: 'Texte' }, vars, camp, 'https://x/desinscription?t=tok').body).toContain('tok');
     const est = { id: 'e', company_id: 'c', is_head_office: true, email: null, phone: '07 11 22 33 44' } as unknown as Establishment;
     expect(pickEmail([], [est])).toMatchObject({ email: null, phone: '33711223344' });
   });
@@ -169,7 +174,7 @@ describe('envoi manuel assisté', () => {
     const wa = rec.find((r) => r.phone && !r.email)!;
     expect(wa).toBeTruthy();
     expect(await store.recordSend(wa.id, 'O', `x ${wa.unsubscribe_token}`, 'email')).toMatchObject({ ok: false });
-    expect(await store.recordSend(wa.id, 'O', `x ${wa.unsubscribe_token}`, 'whatsapp')).toMatchObject({ ok: true });
+    expect(await store.recordSend(wa.id, 'O', 'x sans lien', 'whatsapp')).toMatchObject({ ok: true });
     const [m] = await store.listMessages({ campaignId: id });
     expect(m).toMatchObject({ mode: 'manuel', status: 'envoye', channel: 'whatsapp' });
     const detail = (await store.getCompany(wa.company_id))!;
