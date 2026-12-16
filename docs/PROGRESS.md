@@ -53,6 +53,7 @@ do $$ declare r record; begin
 end $$;
 select version from supabase_migrations.schema_migrations where version = '20261222000001';
 ```
+- 2e essai : toujours « Promotions ». D-46 : signature « Thomas – CarAlly », modèles sans gras, accroche du J0 réparateurs retirée (migration `20261223000001_signature_thomas.sql`, bloc court collé directement).
 - Nouvel essai à faire, puis regarder dans quel onglet il arrive.
 
 ### Prochaine étape

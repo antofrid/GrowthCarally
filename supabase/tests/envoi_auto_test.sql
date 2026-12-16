@@ -72,7 +72,7 @@ set role service_role;
 do $$ declare r jsonb; m uuid; begin
   r := public.auto_send_claim(10);
   if jsonb_array_length(r->'messages') <> 1 or r->'messages'->0->>'to' <> 'p@garage-p.example' then raise exception 'liste de test: %', r; end if;
-  if r->'messages'->0->>'unsubscribe_token' is null or r->'messages'->0->>'sender_name' <> 'L''équipe CarAlly' then raise exception 'champs: %', r; end if;
+  if r->'messages'->0->>'unsubscribe_token' is null or r->'messages'->0->>'sender_name' <> 'Thomas – CarAlly' then raise exception 'champs: %', r; end if;
   m := (r->'messages'->0->>'id')::uuid;
   if (select status from public.email_messages where id = m) <> 'en_cours' then raise exception 'réservé'; end if;
   if jsonb_array_length(public.auto_send_claim(10)->'messages') <> 0 then raise exception 'double réservation'; end if;

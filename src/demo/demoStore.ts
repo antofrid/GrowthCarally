@@ -506,7 +506,7 @@ export class DemoStore implements DataStore {
     const { simulation: _s, manual, auto, ...rest } = c;
     // Le mode (simulation ou envoi manuel) est fixé à la création, comme en base.
     if (ex) { Object.assign(ex, rest, { updated_at: now() }); this.persist(); return ex.id; }
-    const rec: Campaign = { status: 'brouillon', daily_cap: null, sender_name: 'L’équipe CarAlly', signup_url: 'https://carally.fr',
+    const rec: Campaign = { status: 'brouillon', daily_cap: null, sender_name: 'Thomas – CarAlly', signup_url: 'https://carally.fr',
       ...rest, simulation: !manual && !auto, manual: !!manual && !auto, id: uid(), created_at: now(), updated_at: now() };
     this.camps().push(rec); this.persist(); return rec.id;
   }
