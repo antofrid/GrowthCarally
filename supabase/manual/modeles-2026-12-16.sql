@@ -18,8 +18,7 @@ Vous pouvez découvrir le fonctionnement de CarAlly ici : https://carally.fr/rep
 Je suis également disponible par téléphone ou pour un rendez-vous si vous souhaitez que je vous présente le service plus en détail.
 
 Bien cordialement,
-{{expediteur}}
-CarAlly$b$ where name = 'Réparateurs · J0 · Présentation';
+{{expediteur}}$b$ where name = 'Réparateurs · J0 · Présentation';
 
 update public.email_templates set subject = $s$Votre atelier et CarAlly$s$, body = $b${{salutation}}
 
@@ -36,8 +35,7 @@ Pour découvrir le service : https://carally.fr/reparateurs
 Si vous avez des questions, vous pouvez également me répondre directement afin que nous puissions en discuter.
 
 Bien cordialement,
-{{expediteur}}
-CarAlly$b$ where name = 'Réparateurs · J7 · Relance';
+{{expediteur}}$b$ where name = 'Réparateurs · J7 · Relance';
 
 update public.email_templates set subject = $s$Rejoignez le réseau CarAlly$s$, body = $b${{salutation}}
 
@@ -52,8 +50,7 @@ Vous trouverez toutes les informations sur notre site : https://carally.fr/repar
 Je reste à votre disposition si vous souhaitez échanger.
 
 Bien cordialement,
-{{expediteur}}
-CarAlly$b$ where name = 'Réparateurs · J15 · Dernier message';
+{{expediteur}}$b$ where name = 'Réparateurs · J15 · Dernier message';
 
 update public.email_templates set subject = $s$Entretien et réparation de vos véhicules professionnels$s$, body = $b${{salutation}}
 
@@ -70,8 +67,7 @@ Vous pouvez découvrir notre service sur https://carally.fr
 Je suis également disponible par téléphone ou pour un rendez-vous si vous souhaitez en savoir davantage.
 
 Bien cordialement,
-{{expediteur}}
-CarAlly$b$ where name = 'Professionnels · J0 · Présentation';
+{{expediteur}}$b$ where name = 'Professionnels · J0 · Présentation';
 
 update public.email_templates set subject = $s$Vos prochaines réparations automobiles$s$, body = $b${{salutation}}
 
@@ -86,8 +82,7 @@ Le service est gratuit pour votre entreprise, sans abonnement ni engagement.
 Plus d'informations sur https://carally.fr
 
 Bien cordialement,
-{{expediteur}}
-CarAlly$b$ where name = 'Professionnels · J7 · Relance';
+{{expediteur}}$b$ where name = 'Professionnels · J7 · Relance';
 
 update public.email_templates set subject = $s$CarAlly pour vos véhicules professionnels$s$, body = $b${{salutation}}
 
@@ -102,7 +97,6 @@ Vous pouvez découvrir le service et créer votre compte sur https://carally.fr
 Je reste disponible si vous souhaitez en discuter.
 
 Bien cordialement,
-{{expediteur}}
-CarAlly$b$ where name = 'Professionnels · J15 · Dernier message';
+{{expediteur}}$b$ where name = 'Professionnels · J15 · Dernier message';
 
 select name, left(subject, 60) as objet from public.email_templates order by name;
