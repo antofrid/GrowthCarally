@@ -41,7 +41,19 @@ select value->>'enabled' as envoi_auto_allume from public.settings where key = '
 Résultat attendu : `false`.
 
 ### Suite le 16/12 (D-44)
-- Essai réel vers Antonio : reçu, mais classé dans « Promotions ». Passage au texte simple sans en-tête de désinscription (aucune migration). Nouvel essai à faire.
+- Essai réel vers Antonio : reçu, mais classé dans « Promotions ». Passage au texte simple, sans en-tête de désinscription (D-44).
+- D-45 : plus aucun moyen de désinscription en envoi automatique (choix d'Antonio). Migration `20261222000001_s06b_sans_lien_auto.sql`, bloc à lancer :
+```sql
+do $$ declare r record; begin
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261222000001') then raise notice 'S06 bis déjà appliquée'; return; end if;
+  select status, content into r from extensions.http_get('https://raw.githubusercontent.com/antofrid/GrowthCarally/f5840d02d46af1ae1aa4e2301010ca1c86b9bfcf/supabase/migrations/20261222000001_s06b_sans_lien_auto.sql');
+  if r.status <> 200 or position('D-45' in r.content) = 0 then raise exception 'Téléchargement incomplet (%)', r.status; end if;
+  execute r.content;
+  insert into supabase_migrations.schema_migrations(version, name) values ('20261222000001', 's06b_sans_lien_auto');
+end $$;
+select version from supabase_migrations.schema_migrations where version = '20261222000001';
+```
+- Nouvel essai à faire, puis regarder dans quel onglet il arrive.
 
 ### Prochaine étape
 Au retour (10/01) : essai vers soi, puis grande campagne en envoi automatique (78 + 92 après import), suivi des rebonds et désinscriptions. Collecte réelle 78 + 92 : Actions → Collecte → Run workflow (write), puis aperçu et import.
