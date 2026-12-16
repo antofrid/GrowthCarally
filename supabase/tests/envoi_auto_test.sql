@@ -19,7 +19,7 @@ grant all on pg_temp.ids to authenticated, anon, service_role;
 -- Comme sur Supabase : service_role a tous les droits sur les tables (assertions du test).
 grant all on all tables in schema public to service_role;
 
--- 1. Seul un admin crée une campagne automatique ; validation = mise en file, lien obligatoire.
+-- 1. Seul un admin crée une campagne automatique ; validation = mise en file (lien non exigé, D-45).
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000008b2';
 do $$ begin
@@ -38,11 +38,10 @@ do $$ declare t0 uuid; t7 uuid; c uuid; r jsonb; v_r uuid; v_t text; begin
   r := public.campaign_add_recipients(c, array['88888888-0000-0000-0000-00000000000a','88888888-0000-0000-0000-00000000000b','88888888-0000-0000-0000-00000000000c']::uuid[]);
   if (r->>'added')::int <> 3 then raise exception 'ajout: %', r; end if;
   for v_r, v_t in select id, unsubscribe_token::text from public.campaign_recipients where campaign_id = c order by email loop
-    begin perform public.campaign_record_send(v_r, 'Objet', 'Sans lien', 'email'); raise exception 'sans lien accepté';
-    exception when others then if sqlerrm = 'sans lien accepté' then raise; end if; end;
-    r := public.campaign_record_send(v_r, 'Bonjour', 'Corps https://growth.carally.fr/desinscription?t=' || v_t, 'email');
+    r := public.campaign_record_send(v_r, 'Bonjour', 'Corps sans lien de désinscription (D-45) ' || left(v_t, 0), 'email');
     if not (r->>'ok')::boolean or not (r->>'queued')::boolean then raise exception 'file: %', r; end if;
   end loop;
+  -- D-45 : message sans lien accepté en envoi automatique (vérifié sur le dernier destinataire, déjà en file).
   r := public.campaign_record_send(v_r, 'x', 'y', 'whatsapp');
   if (r->>'ok')::boolean then raise exception 'whatsapp en auto'; end if;
   if (select count(*) from public.email_messages where campaign_id = c and mode = 'reel' and status = 'a_envoyer' and queued_at is not null) <> 3 then raise exception 'messages en file'; end if;

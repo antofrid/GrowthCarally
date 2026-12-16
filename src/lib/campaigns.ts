@@ -129,7 +129,7 @@ export const unsubscribeUrl = (origin: string, token: string) => `${origin.repla
 
 export interface RenderedEmail { subject: string; body: string; problems: string[] }
 
-export function renderEmail(template: Pick<EmailTemplate, 'subject' | 'body'>, vars: RenderVars, campaign: Pick<Campaign, 'sender_name'> & { manual?: boolean }, unsubUrl: string): RenderedEmail {
+export function renderEmail(template: Pick<EmailTemplate, 'subject' | 'body'>, vars: RenderVars, campaign: Pick<Campaign, 'sender_name'> & { manual?: boolean; simulation?: boolean }, unsubUrl: string): RenderedEmail {
   const problems: string[] = [];
   for (const part of [template.subject, template.body]) {
     const { unknown, empty } = checkTemplate(part, vars);
@@ -139,9 +139,10 @@ export function renderEmail(template: Pick<EmailTemplate, 'subject' | 'body'>, v
   const subject = renderText(template.subject, vars).replace(/\s+/g, ' ').trim();
   if (!subject) problems.push('Objet vide');
   if (subject.length > 200) problems.push('Objet trop long (200 caractères au plus)');
-  // Envoi manuel : pas de pied de désinscription (D-40, choix d'Antonio) ; la simulation le garde.
+  // Envoi manuel (D-40) et envoi automatique (D-45) : pas de pied de désinscription, choix d'Antonio ;
+  // seule la simulation le garde.
   const text = renderText(template.body, vars).trim();
-  const body = campaign.manual ? text : `${text}\n\n${footer(campaign, unsubUrl)}`;
+  const body = campaign.manual || campaign.simulation === false ? text : `${text}\n\n${footer(campaign, unsubUrl)}`;
   return { subject, body, problems: [...new Set(problems)] };
 }
 

@@ -217,8 +217,8 @@ function Preview({ r, campaign, template, onDone }: { r: CampaignRecipient; camp
       onDone(res.ok ? ok : `Non enregistré : ${res.reason}`, res.ok, res.ok);
     } catch (e) { onDone((e as Error).message, false, false); } finally { setBusy(false); }
   }
-  // Envoi manuel : pas de lien de désinscription (D-40) ; la simulation l'exige toujours.
-  const linkOk = campaign.manual || body.includes(r.unsubscribe_token);
+  // Envoi manuel (D-40) et automatique (D-45) : pas de lien de désinscription ; la simulation l'exige toujours.
+  const linkOk = !campaign.simulation || body.includes(r.unsubscribe_token);
   const ready = !busy && !leftover && !!subject.trim() && linkOk;
 
 

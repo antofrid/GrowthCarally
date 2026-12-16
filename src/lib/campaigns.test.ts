@@ -196,9 +196,10 @@ describe('envoi automatique (S06, démo)', () => {
     await store.addRecipients(id, (await store.listProspects({ segment: 'repairer' })).map((r) => r.company.id));
     await store.setCampaignStatus(id, 'active');
     const rec = (await store.listRecipients(id)).filter((r) => r.email);
-    await expect(store.recordSend(rec[0].id, 'O', 'sans lien', 'email')).rejects.toThrow(/désinscription/);
+    // D-45 : pas de lien de désinscription en envoi automatique.
+    expect(renderEmail({ subject: 'S', body: 'Texte' }, buildVars(rec[0], (await store.getCampaign(id))!), (await store.getCampaign(id))!, 'https://x/desinscription?t=tok').body).toBe('Texte');
     expect(await store.recordSend(rec[0].id, 'O', `x ${rec[0].unsubscribe_token}`, 'whatsapp')).toMatchObject({ ok: false });
-    expect(await store.recordSend(rec[0].id, 'O', `x ${rec[0].unsubscribe_token}`, 'email')).toMatchObject({ ok: true, queued: true });
+    expect(await store.recordSend(rec[0].id, 'O', 'x sans lien', 'email')).toMatchObject({ ok: true, queued: true });
     const [m] = await store.listMessages({ campaignId: id });
     expect(m).toMatchObject({ mode: 'reel', status: 'a_envoyer' });
     expect(await store.cancelQueued(m.id)).toBe(true);

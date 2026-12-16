@@ -32,12 +32,12 @@ export const unsubscribeLink = (appUrl: string, token: string) => `${appUrl.repl
 /**
  * Corps de la requête Brevo POST /v3/smtp/email. S06 bis (contre le classement Gmail « Promotions ») :
  * texte simple seulement (pas d'HTML, donc pas de pixel d'ouverture ni de liens réécrits par Brevo),
- * comme un e-mail écrit à la main ; pas d'en-tête List-Unsubscribe (le lien reste dans le texte, L34-5).
+ * comme un e-mail écrit à la main ; pas d'en-tête List-Unsubscribe.
  */
 export function buildBrevoPayload(m: QueuedMessage, cfg: SenderConfig) {
-  if (!m.body.includes(m.unsubscribe_token)) throw new Error('Lien de désinscription absent du message');
+  // D-45 : plus de lien de désinscription obligatoire (choix d'Antonio) ; l'en-tête n'est mis que si le lien est là.
   const headers: Record<string, string> = { 'X-Growth-Message': m.id };
-  if (cfg.listUnsubscribeHeader) {
+  if (cfg.listUnsubscribeHeader && m.body.includes(m.unsubscribe_token)) {
     headers['List-Unsubscribe'] = `<${unsubscribeLink(cfg.appUrl, m.unsubscribe_token)}>, <mailto:${cfg.replyTo}?subject=desinscription>`;
   }
   return {

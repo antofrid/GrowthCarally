@@ -26,7 +26,8 @@ describe('envoi automatique (Brevo)', () => {
     expect(p.sender).toEqual({ name: MSG.sender_name, email: 'contact@carally.fr' });
     expect(p.to).toEqual([{ email: MSG.to }]);
     expect(p.headers['List-Unsubscribe']).toBe('<https://growth.carally.fr/desinscription?t=tok-1>, <mailto:contact@carally.fr?subject=desinscription>');
-    expect(() => buildBrevoPayload({ ...MSG, body: 'sans lien' }, CFG)).toThrow(/désinscription/);
+    // D-45 : message sans lien accepté, et sans en-tête même si demandé.
+    expect(buildBrevoPayload({ ...MSG, body: 'sans lien' }, { ...CFG, listUnsubscribeHeader: true }).headers['List-Unsubscribe']).toBeUndefined();
   });
   it('classe les erreurs Brevo', () => {
     expect(classifyBrevoError(401, '')).toEqual({ permanent: false, stop: true });
