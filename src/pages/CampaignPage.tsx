@@ -205,7 +205,9 @@ function Preview({ r, campaign, template, onDone }: { r: CampaignRecipient; camp
       onDone(res.ok ? ok : `Non enregistré : ${res.reason}`, res.ok, res.ok);
     } catch (e) { onDone((e as Error).message, false, false); } finally { setBusy(false); }
   }
-  const ready = !busy && !leftover && !!subject.trim() && body.includes(r.unsubscribe_token);
+  // Envoi manuel : pas de lien de désinscription (D-40) ; la simulation l'exige toujours.
+  const linkOk = campaign.manual || body.includes(r.unsubscribe_token);
+  const ready = !busy && !leftover && !!subject.trim() && linkOk;
 
 
   return (
@@ -214,7 +216,7 @@ function Preview({ r, campaign, template, onDone }: { r: CampaignRecipient; camp
       {rendered.problems.length > 0 && <p className="error small">{rendered.problems.join(' · ')} : corrigez le texte ci-dessous ou la fiche.</p>}
       <label>Objet<input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></label>
       <label>Message (modifiable pour ce destinataire)<textarea rows={14} value={body} onChange={(e) => setBody(e.target.value)} /></label>
-      {!body.includes(r.unsubscribe_token) && <p className="error small">Le lien de désinscription doit rester dans le message.</p>}
+      {!linkOk && <p className="error small">Le lien de désinscription doit rester dans le message.</p>}
       {campaign.manual ? (
         <div className="stack">
           <div className="actions send-actions">
