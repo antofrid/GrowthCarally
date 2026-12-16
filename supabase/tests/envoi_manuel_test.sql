@@ -46,7 +46,8 @@ do $$ declare t0 uuid; t7 uuid; c uuid; r jsonb; rj uuid; rk uuid; tj text; tk t
   if (r->>'ok')::boolean then raise exception 'e-mail sans adresse'; end if;
   r := public.campaign_record_send(rk, 'Objet K', 'Corps ' || tk, 'whatsapp');
   if not (r->>'ok')::boolean then raise exception 'whatsapp: %', r; end if;
-  r := public.campaign_record_send(rj, 'Objet J', 'Corps ' || tj, 'email');
+  -- Envoi manuel : lien de désinscription non exigé (D-40).
+  r := public.campaign_record_send(rj, 'Objet J', 'Corps sans lien', 'email');
   if not (r->>'ok')::boolean then raise exception 'email: %', r; end if;
   if (select string_agg(channel || ':' || mode || ':' || status || ':' || to_email, ',' order by channel) from public.email_messages where campaign_id = c)
      <> 'email:manuel:envoye:j@garage-j.example,whatsapp:manuel:envoye:+33798765432' then raise exception 'messages'; end if;
