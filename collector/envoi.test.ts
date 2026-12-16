@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TAG, buildBrevoPayload, classifyBrevoError, sendOne, toHtml, toText } from './envoi.ts';
+import { buildBrevoPayload, classifyBrevoError, sendOne, toHtml, toText } from './envoi.ts';
 
 const CFG = { senderEmail: 'contact@carally.fr', replyTo: 'contact@carally.fr', appUrl: 'https://growth.carally.fr/' };
 const MSG = { id: 'm1', to: 'p@garage-p.example', subject: 'Bonjour', sender_name: 'L’équipe CarAlly', unsubscribe_token: 'tok-1',
@@ -14,12 +14,18 @@ describe('envoi automatique (Brevo)', () => {
     expect(h).toContain('<a href="https://carally.fr/reparateurs">https://carally.fr/reparateurs</a>.');
     expect(h).toContain('<br>');
   });
-  it('requête Brevo : expéditeur, réponse, en-tête de désinscription, étiquette', () => {
-    const p = buildBrevoPayload(MSG, CFG);
+  it('requête Brevo : texte seul, sans en-tête ni étiquette par défaut (S06 bis)', () => {
+    const p0 = buildBrevoPayload(MSG, CFG);
+    expect('htmlContent' in p0).toBe(false);
+    expect('tags' in p0).toBe(false);
+    expect(p0.headers['List-Unsubscribe']).toBeUndefined();
+    expect(p0.textContent).toContain('desinscription?t=tok-1');
+  });
+  it('requête Brevo : expéditeur, réponse, en-tête de désinscription si demandé', () => {
+    const p = buildBrevoPayload(MSG, { ...CFG, listUnsubscribeHeader: true });
     expect(p.sender).toEqual({ name: MSG.sender_name, email: 'contact@carally.fr' });
     expect(p.to).toEqual([{ email: MSG.to }]);
     expect(p.headers['List-Unsubscribe']).toBe('<https://growth.carally.fr/desinscription?t=tok-1>, <mailto:contact@carally.fr?subject=desinscription>');
-    expect(p.tags).toEqual([TAG]);
     expect(() => buildBrevoPayload({ ...MSG, body: 'sans lien' }, CFG)).toThrow(/désinscription/);
   });
   it('classe les erreurs Brevo', () => {
