@@ -7,19 +7,18 @@ import { pathToFileURL } from 'node:url';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const BREVO = 'https://api.brevo.com/v3';
-export const TAG = 'growth-prospection';
 const MAX_PER_RUN = 25;
 const BREVO_EVENTS = ['hardBounces', 'invalid', 'blocked', 'spam', 'unsubscribed'] as const;
 
 export interface QueuedMessage { id: string; to: string; subject: string; body: string; sender_name: string; unsubscribe_token: string }
-export interface SenderConfig { senderEmail: string; replyTo: string; appUrl: string }
+export interface SenderConfig { senderEmail: string; replyTo: string; appUrl: string; listUnsubscribeHeader?: boolean }
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Version texte : le gras `*texte*` (D-40) est retiré. */
 export const toText = (body: string) => body.replace(/\*([^*\n]+)\*/g, '$1');
 
-/** Version HTML simple : échappement, `*gras*` → <strong>, liens cliquables, retours à la ligne. */
+/** Version HTML simple (plus envoyée depuis S06 bis ; gardée pour un retour éventuel) : échappement, `*gras*` → <strong>, liens cliquables, retours à la ligne. */
 export function toHtml(body: string): string {
   const html = escapeHtml(body)
     .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
@@ -30,21 +29,24 @@ export function toHtml(body: string): string {
 
 export const unsubscribeLink = (appUrl: string, token: string) => `${appUrl.replace(/\/$/, '')}/desinscription?t=${token}`;
 
-/** Corps de la requête Brevo POST /v3/smtp/email. */
+/**
+ * Corps de la requête Brevo POST /v3/smtp/email. S06 bis (contre le classement Gmail « Promotions ») :
+ * texte simple seulement (pas d'HTML, donc pas de pixel d'ouverture ni de liens réécrits par Brevo),
+ * comme un e-mail écrit à la main ; pas d'en-tête List-Unsubscribe.
+ */
 export function buildBrevoPayload(m: QueuedMessage, cfg: SenderConfig) {
-  if (!m.body.includes(m.unsubscribe_token)) throw new Error('Lien de désinscription absent du message');
+  // D-45 : plus de lien de désinscription obligatoire (choix d'Antonio) ; l'en-tête n'est mis que si le lien est là.
+  const headers: Record<string, string> = { 'X-Growth-Message': m.id };
+  if (cfg.listUnsubscribeHeader && m.body.includes(m.unsubscribe_token)) {
+    headers['List-Unsubscribe'] = `<${unsubscribeLink(cfg.appUrl, m.unsubscribe_token)}>, <mailto:${cfg.replyTo}?subject=desinscription>`;
+  }
   return {
     sender: { name: m.sender_name, email: cfg.senderEmail },
     to: [{ email: m.to }],
     replyTo: { email: cfg.replyTo, name: m.sender_name },
     subject: m.subject,
     textContent: toText(m.body),
-    htmlContent: toHtml(m.body),
-    headers: {
-      'List-Unsubscribe': `<${unsubscribeLink(cfg.appUrl, m.unsubscribe_token)}>, <mailto:${cfg.replyTo}?subject=desinscription>`,
-      'X-Growth-Message': m.id,
-    },
-    tags: [TAG],
+    headers,
   };
 }
 
@@ -101,6 +103,7 @@ async function main() {
     senderEmail: env.SENDER_EMAIL || 'contact@carally.fr',
     replyTo: env.REPLY_TO || env.SENDER_EMAIL || 'contact@carally.fr',
     appUrl: env.APP_URL || 'https://growth.carally.fr',
+    listUnsubscribeHeader: env.LIST_UNSUBSCRIBE_HEADER === 'true',
   };
 
   const claim = check<{ enabled: boolean; reason?: string; messages: QueuedMessage[] }>(await sb.rpc('auto_send_claim', { p_max: MAX_PER_RUN }));

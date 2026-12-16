@@ -577,7 +577,7 @@ export class DemoStore implements DataStore {
     if (this.msgs().filter((m) => m.mode === mode && new Date(m.sent_at).getTime() >= start).length >= cap) return { ok: false, reason: `Plafond du jour atteint (${cap})` };
     if (!camp.steps[r.next_step]) return { ok: false, reason: 'Aucune étape à envoyer' };
     if (!subject.trim() || subject.length > 200) throw new Error('Objet invalide');
-    if (mode !== 'manuel' && !body.includes(r.unsubscribe_token)) throw new Error('Lien de désinscription absent du message');
+    if (mode === 'simulation' && !body.includes(r.unsubscribe_token)) throw new Error('Lien de désinscription absent du message');
     const id = uid(); const at = new Date();
     this.msgs().push({ id, campaign_id: camp.id, recipient_id: r.id, company_id: r.company_id, step: r.next_step,
       to_email: channel === 'whatsapp' ? `+${r.phone}` : r.email!, channel,

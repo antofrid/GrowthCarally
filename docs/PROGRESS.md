@@ -10,7 +10,7 @@
 - Collecte 78 + 92 (`collector/config.ts` : `DEPARTMENTS`, requêtes par département, zone OSM `FR-(78|92)`), import CSV et écrans.
 - **Bug corrigé** : depuis D-40, en envoi manuel, « Ouvrir dans Mail / WhatsApp » et « J'ai envoyé » restaient grisés (l'aperçu exigeait encore le lien de désinscription).
 - Migration `20261221000001_s06_envoi_auto.sql` : file d'envoi (`a_envoyer`, `en_cours`, `envoye`, `erreur`, `annule`), paramètre `auto_send` **éteint**, campagne automatique réservée à l'admin, `campaign_record_send` (mise en file, lien obligatoire, e-mail seulement), `auto_send_cancel` (membres), `auto_send_claim` / `auto_send_done` / `auto_send_event` (service_role seulement) (D-43).
-- `collector/envoi.ts` + `.github/workflows/envoi.yml` (toutes les 30 min, 8 h–18 h en semaine) : rien sans `BREVO_API_KEY` ; API Brevo `POST /v3/smtp/email` (texte + HTML, `List-Unsubscribe`, étiquette `growth-prospection`) ; lecture des événements Brevo (rebonds, invalides, bloqués, spam, désinscriptions) → exclusions.
+- `collector/envoi.ts` + `.github/workflows/envoi.yml` (toutes les 30 min, 8 h–18 h en semaine) : rien sans `BREVO_API_KEY` ; API Brevo `POST /v3/smtp/email` (depuis D-44 : texte simple seulement, sans en-tête `List-Unsubscribe` ni étiquette) ; lecture des événements Brevo (rebonds, invalides, bloqués, spam, désinscriptions) → exclusions.
 - Écrans : mode « Envoi automatique (Brevo) » à la création (admin), bannière et état de l'interrupteur sur la campagne, « Valider et mettre en file d'envoi », statut des messages et « Retirer de la file » ; Paramètres → carte « Envoi automatique (Brevo) » (allumer/éteindre avec confirmation, plafonds, plage horaire, adresses de test).
 
 ### Tests
@@ -39,6 +39,21 @@ end $$;
 select value->>'enabled' as envoi_auto_allume from public.settings where key = 'auto_send';
 ```
 Résultat attendu : `false`.
+
+### Suite le 16/12 (D-44)
+- Essai réel vers Antonio : reçu, mais classé dans « Promotions ». Passage au texte simple, sans en-tête de désinscription (D-44).
+- D-45 : plus aucun moyen de désinscription en envoi automatique (choix d'Antonio). Migration `20261222000001_s06b_sans_lien_auto.sql`, bloc à lancer :
+```sql
+do $$ declare r record; begin
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261222000001') then raise notice 'S06 bis déjà appliquée'; return; end if;
+  select status, content into r from extensions.http_get('https://raw.githubusercontent.com/antofrid/GrowthCarally/f5840d02d46af1ae1aa4e2301010ca1c86b9bfcf/supabase/migrations/20261222000001_s06b_sans_lien_auto.sql');
+  if r.status <> 200 or position('D-45' in r.content) = 0 then raise exception 'Téléchargement incomplet (%)', r.status; end if;
+  execute r.content;
+  insert into supabase_migrations.schema_migrations(version, name) values ('20261222000001', 's06b_sans_lien_auto');
+end $$;
+select version from supabase_migrations.schema_migrations where version = '20261222000001';
+```
+- Nouvel essai à faire, puis regarder dans quel onglet il arrive.
 
 ### Prochaine étape
 Au retour (10/01) : essai vers soi, puis grande campagne en envoi automatique (78 + 92 après import), suivi des rebonds et désinscriptions. Collecte réelle 78 + 92 : Actions → Collecte → Run workflow (write), puis aperçu et import.
