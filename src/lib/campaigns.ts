@@ -116,14 +116,10 @@ export function renderText(text: string, vars: RenderVars): string {
   });
 }
 
-/** Pied de message ajouté d'office (non modifiable) : identité, origine des données, désinscription. */
-export function footer(campaign: Pick<Campaign, 'sender_name'>, unsubscribeUrl: string): string {
-  return [
-    '--',
-    `${campaign.sender_name} · CarAlly (carally.fr)`,
-    'Vous recevez ce message à votre adresse professionnelle, issue de sources publiques (registre SIRENE, site de votre entreprise).',
-    `Pour ne plus recevoir de messages de CarAlly : ${unsubscribeUrl}`,
-  ].join('\n');
+/** Pied de message ajouté d'office (non modifiable, D-39) : moyen simple de ne plus recevoir de messages.
+ *  L'expéditeur est identifié par la signature du modèle. */
+export function footer(_campaign: Pick<Campaign, 'sender_name'>, unsubscribeUrl: string): string {
+  return `Pour ne plus recevoir nos messages : ${unsubscribeUrl}`;
 }
 
 export const unsubscribeUrl = (origin: string, token: string) => `${origin.replace(/\/$/, '')}/desinscription?t=${encodeURIComponent(token)}`;
