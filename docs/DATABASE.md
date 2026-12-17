@@ -52,6 +52,11 @@ Postgres (Supabase). Toutes les tables : `id uuid`, `created_at`, `updated_at`, 
 - **`suppression_list`** : email/domaine/siren, motif (désinscription, opposition, invalide, demande de suppression, manuel), note, date — jamais purgée automatiquement ; suppression par l'admin seulement
 - Déclencheurs : statut `stops_campaigns`, archivage ou nouvelle exclusion → séquences arrêtées ; `unsubscribe(jeton)` publique (anon)
 
+## Lecture Gmail (S07, migration `20261224000001_s07_gmail.sql`)
+- `mail_log` : un message Gmail par fiche (`gm_id` = X-GM-MSGID), sens (`envoye`, `recu`, `auto`), suite donnée (`historique`, `campagne`, `deja_note`, `reponse`, `auto`), liens vers l'interaction et le message de campagne. Lecture membres, écriture service_role.
+- `sync_runs.kind = 'gmail'` : passages ; `settings.gmail_sync` : position (UIDVALIDITY, dernier UID).
+- Fonctions service_role : `gmail_known_addresses`, `gmail_sync_start`, `gmail_record`, `gmail_sync_finish`.
+
 ## Invitations et CarAlly
 - `invite_links` : code unique, company_id?, campaign_id?, canal, support, apporteur, créé_par
 - `invite_clicks` : code, date (sans IP stockée, sans empreinte)

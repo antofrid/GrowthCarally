@@ -376,7 +376,7 @@ export class DemoStore implements DataStore {
     const a = (this.s.carally ?? []).find((x) => x.company_id === companyId && ['auto', 'valide', 'a_verifier'].includes(x.match_status));
     return a ? clone(a) : null;
   }
-  async listSyncRuns() { return clone([...(this.s.syncRuns ?? [])].sort((a, b) => b.started_at.localeCompare(a.started_at))); }
+  async listSyncRuns(kind: 'carally' | 'gmail' = 'carally') { if (kind === 'gmail') return []; return clone([...(this.s.syncRuns ?? [])].sort((a, b) => b.started_at.localeCompare(a.started_at))); }
 
   /** Effets uniques sur la fiche (historique + statut), comme carally_apply_effects. */
   private carallyEffects(a: CarallyAccount): string[] {
