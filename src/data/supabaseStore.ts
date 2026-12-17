@@ -255,8 +255,8 @@ export class SupabaseStore implements DataStore {
       .in('match_status', ['auto', 'valide', 'a_verifier']).order('signed_up_at').limit(1));
     return rows[0] ?? null;
   }
-  async listSyncRuns() {
-    return check<SyncRun[]>(await this.sb.from('sync_runs').select('*').eq('kind', 'carally').order('started_at', { ascending: false }).limit(20));
+  async listSyncRuns(kind: 'carally' | 'gmail' = 'carally') {
+    return check<SyncRun[]>(await this.sb.from('sync_runs').select('*').eq('kind', kind).order('started_at', { ascending: false }).limit(20));
   }
   async decideCarallyMatch(carallyId: string, companyId: string | null, accept: boolean) {
     check(await this.sb.rpc('decide_carally_match', { p_carally_id: carallyId, p_company_id: companyId, p_accept: accept }));

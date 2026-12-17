@@ -1,6 +1,55 @@
 # Avancement
 
-## État au 16/12/2026 — Session S06 préparée (envoi automatique éteint) + collecte 92
+## État au 17/12/2026 — Session S07 : envois Gmail notés automatiquement
+
+### Demande d'Antonio (17/12)
+- Que les e-mails envoyés depuis Gmail aux prospects soient notés sur leur fiche sans rien faire, et si possible leurs réponses (option « lecture des mails envoyés », D-47).
+
+### Réalisé
+- Migration `20261224000001_s07_gmail.sql` : `mail_log` (rejouable, un message par fiche), `sync_runs.kind = 'gmail'`, `settings.gmail_sync` (position), fonctions service_role `gmail_known_addresses`, `gmail_sync_start`, `gmail_record`, `gmail_sync_finish`.
+- `collector/gmail.ts` (dépendance `imapflow`) + `.github/workflows/gmail.yml` (toutes les 2 h, 8 h–20 h, tous les jours ; lancement manuel avec option « essai » sans écriture). Dossier « Tous les messages » ouvert en **lecture seule** ; seuls les échanges avec une adresse connue d'un prospect sortent du script.
+- Envoi vers un prospect : étape due d'une campagne « Envoi manuel » → comptée comme « J'ai envoyé » (relance planifiée) ; déjà noté dans les 24 h → rien ; sinon ligne « E-mail envoyé » dans l'historique. Statut « À qualifier » / « À contacter » / vide → « Contacté ».
+- Réponse d'un prospect → « E-mail reçu » avec un court extrait, séquences arrêtées ; réponse automatique (absence) → historique seulement.
+- Paramètres : carte « Lecture Gmail » (dernière lecture, compteurs, erreur).
+
+### Tests
+- `npm run typecheck` OK ; `npm test` 93/93 (dont 7 lecture Gmail) ; `npm run build` OK.
+- `npm run test:sql` : tous les groupes + `gmail_test.sql` (droits membre/anon, adresses connues sans fiches archivées, étape de campagne + J7 + « Contacté », statut « Intéressé » conservé, rejeu sans doublon, déjà noté, réponse automatique, réponse → séquence arrêtée, lot invalide refusé, position non avancée en essai).
+- Essai de bout en bout local : serveur IMAP fictif façon Gmail (hoodiecrow, dossier `\All`, X-GM-EXT-1) + faux PostgREST : 5 messages lus, 3 retenus (envoi, réponse avec extrait décodé, absence), messages personnels non transmis ; 2e passage : 0 relu ; mauvais mot de passe : erreur claire, passage noté en erreur.
+- Playwright iPhone 13 (démo) : carte « Lecture Gmail » affichée, 0 erreur console.
+- **Non testé** : vraie boîte Gmail (imap.gmail.com inaccessible depuis le cloud) et vraie base.
+
+### Actions manuelles (Antonio), dans l'ordre
+1. Fusionner la PR.
+2. SQL Editor du projet **GrowthCarally** (https://supabase.com/dashboard/project/pzzarjgqxfklxonmjflg/sql/new) : bloc court ci-dessous → Run. Attendu : `S07 OK`.
+3. Mot de passe d'application Google (compte fribev.dev, validation en 2 étapes requise) : https://myaccount.google.com/apppasswords → nom « Growth » → copier les 16 lettres.
+4. GitHub → secrets (https://github.com/antofrid/GrowthCarally/settings/secrets/actions) : `GMAIL_USER` = l'adresse Gmail, `GMAIL_APP_PASSWORD` = les 16 lettres (sans espaces).
+5. Essai : https://github.com/antofrid/GrowthCarally/actions/workflows/gmail.yml → Run workflow, cocher « Essai » → vérifier le compteur ; puis relancer sans cocher. Résultat visible dans https://growth.carally.fr/parametres (carte « Lecture Gmail ») et sur les fiches.
+
+Bloc SQL (télécharge la migration figée sur le commit `a8b6577`) :
+```sql
+do $$ declare r record; begin
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261224000001') then raise notice 'S07 déjà appliquée'; return; end if;
+  select status, content into r from extensions.http_get('https://raw.githubusercontent.com/antofrid/GrowthCarally/a8b6577f835e3d072aff29c97c23935e34479660/supabase/migrations/20261224000001_s07_gmail.sql');
+  if r.status <> 200 or position('gmail_sync_finish' in r.content) = 0 then raise exception 'Téléchargement incomplet (%)', r.status; end if;
+  execute r.content;
+  insert into supabase_migrations.schema_migrations(version, name) values ('20261224000001', 's07_gmail');
+end $$;
+select 'S07 OK' from public.settings where key = 'gmail_sync';
+```
+
+### Problèmes restants
+- Correspondance par adresse exacte seulement (une réponse depuis une autre adresse du garage n'est pas reconnue).
+- Les rebonds (« Mail Delivery Subsystem ») ne sont pas encore lus.
+- Si Antonio envoie depuis l'app Mail d'iPhone avec un autre compte que Gmail, l'envoi n'est pas vu.
+
+### Prochaine étape
+Vérifier le premier passage réel (carte « Lecture Gmail », fiches des prospects contactés). Ensuite : lecture des rebonds → liste d'exclusion.
+
+### Prompt de reprise
+« Session S07 bis CarAlly Growth. Lis CLAUDE.md puis docs/PROGRESS.md et docs/DECISIONS.md (D-47). Lecture Gmail livrée : migration 20261224000001, workflow gmail.yml, secrets GMAIL_USER / GMAIL_APP_PASSWORD. Vérifie d'abord le dernier passage (sync_runs kind gmail) et mail_log. Aucun e-mail envoyé, aucune modification de la boîte. Rappel : migrations appliquées à la main par un court bloc http_get figé sur un commit. »
+
+## Historique — Session S06 (envoi automatique éteint) + collecte 92
 
 ### Demandes et décisions d'Antonio (16/12)
 - Ajouter les garages et professionnels du **92** : accord (D-41). Essai à blanc dans Actions (run 49835872664, aucune écriture) : **6 888 fiches** (réparateurs 2 924, professionnels 3 964) ; le 92 ajoute ~2 800 fiches. Totaux API 92 : 45.20A = 1 160, 49.41A = 1 165, 49.41B = 1 227.

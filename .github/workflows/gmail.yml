@@ -1,0 +1,38 @@
+name: Lecture Gmail
+# S07 — Lit la boîte Gmail (IMAP, lecture seule, mot de passe d'application) et note sur les fiches
+# les e-mails envoyés aux prospects et leurs réponses. N'envoie rien, ne modifie aucun message.
+# Rien sans les secrets GMAIL_USER et GMAIL_APP_PASSWORD.
+# - schedule : toutes les 2 h de 8 h à 20 h (heure de Paris en hiver), tous les jours (~20 s par passage).
+# - workflow_dispatch : lancement manuel, option « essai » (lit et compte, n'écrit rien).
+on:
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Essai : lire et compter sans rien écrire"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "10 7-19/2 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: gmail
+  cancel-in-progress: false
+jobs:
+  gmail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Lecture
+        run: node collector/gmail.ts
+        env:
+          DRY_RUN: ${{ inputs.essai && 'true' || 'false' }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          OWN_ADDRESSES: ${{ vars.OWN_ADDRESSES }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

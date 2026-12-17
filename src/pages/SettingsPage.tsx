@@ -64,6 +64,7 @@ export function SettingsPage() {
         </div>
         <AutoSendCard key={JSON.stringify(settings.auto_send ?? null)} value={{ ...DEFAULT_AUTO_SEND, ...settings.auto_send }} disabled={!isAdmin}
           onSave={(v) => run(() => store.saveSetting('auto_send', v))} />
+        <GmailCard />
         <div className="card">
           <h2>Utilisateurs</h2>
           <ul className="plain">{users.map((u) => <li key={u.user_id}><strong>{u.display_name}</strong> · {u.email} · {u.role === 'admin' ? 'admin' : 'membre'}{!u.active && ' · désactivé'}</li>)}</ul>
@@ -161,6 +162,31 @@ function AutoSendCard({ value, disabled, onSave }: { value: AutoSendSettings; di
           ? <button className="primary" disabled={disabled} onClick={() => save(false)}>Éteindre maintenant</button>
           : <button className="primary" disabled={disabled || badList.length > 0} onClick={() => save(true)}>Allumer l’envoi</button>}
       </div>
+    </div>
+  );
+}
+
+const GMAIL_STATS: [string, string][] = [['historique', 'envois notés'], ['campagne', 'étapes de campagne'], ['deja_note', 'déjà notés'],
+  ['reponses', 'réponses'], ['auto', 'réponses automatiques'], ['sequences_arretees', 'séquences arrêtées'], ['passes_contacte', 'passés « Contacté »']];
+
+/** S07 : dernière lecture de la boîte Gmail par GitHub Actions (lecture seule). */
+function GmailCard() {
+  const { store } = useApp();
+  const runs = useAsync(() => store.listSyncRuns('gmail'), [store]);
+  const last = runs.data?.[0];
+  const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+  return (
+    <div className="card stack-sm">
+      <h2>Lecture Gmail</h2>
+      <p className="muted small">Toutes les 2 h, les e-mails envoyés aux prospects et leurs réponses sont notés sur les fiches. Lecture seule : rien n’est envoyé ni modifié dans Gmail.</p>
+      {!last ? <p className="small">{isDemo ? 'Mode démo : pas de lecture Gmail.' : 'Pas encore de lecture (secrets GMAIL_USER et GMAIL_APP_PASSWORD à ajouter dans GitHub).'}</p> : (
+        <>
+          <p className="small">Dernière lecture : <strong>{fmt(last.finished_at ?? last.started_at)}</strong>{' · '}
+            {last.status === 'ok' ? (last.mode === 'dry' ? 'essai OK (rien écrit)' : 'OK') : last.status === 'en_cours' ? 'en cours' : <span className="error">erreur</span>}</p>
+          {last.error && <p className="error small">{last.error}</p>}
+          {last.status === 'ok' && <p className="muted small">{last.rows_read} message(s) lu(s){GMAIL_STATS.filter(([k]) => Number(last.stats[k] ?? 0) > 0).map(([k, l]) => ` · ${String(last.stats[k])} ${l}`).join('')}</p>}
+        </>
+      )}
     </div>
   );
 }

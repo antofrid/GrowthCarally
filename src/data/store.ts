@@ -57,7 +57,8 @@ export interface DataStore {
   listCarallyAccounts(): Promise<CarallyAccount[]>;
   /** Compte CarAlly rapproché d'une fiche (pour la fiche prospect). */
   getCarallyAccountForCompany(companyId: string): Promise<CarallyAccount | null>;
-  listSyncRuns(): Promise<SyncRun[]>;
+  /** Passages de synchro : CarAlly (défaut) ou lecture Gmail (S07). */
+  listSyncRuns(kind?: 'carally' | 'gmail'): Promise<SyncRun[]>;
   /** Valider (fiche suggérée ou autre fiche) ou rejeter un rapprochement. */
   decideCarallyMatch(carallyId: string, companyId: string | null, accept: boolean): Promise<void>;
   /** Mode démo seulement : synchro simulée avec des comptes CarAlly fictifs. */
